@@ -16,7 +16,7 @@ namespace
 const uint8_t ENABLE_DISABLE_WATCHDOG_CMD = 'W';
 const uint8_t FEED_WATCHDOG_CMD = 'w';
 const uint8_t ENABLE_WATCHDOG = 1;
-const uint8_t DISABLE_WATCHDOG = 1;
+const uint8_t DISABLE_WATCHDOG = 0;
 }
 
 namespace HwNs

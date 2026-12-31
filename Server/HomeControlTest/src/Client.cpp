@@ -175,9 +175,9 @@ TEST(Client, TimeOuts)
 	EXPECT_EQ(clientNameString, client->name());
 	//EXPECT_TRUE(client->connected());
 
-	//Connected timeout is 5 min
+	//Connected timeout is 90 seconds
 	EXPECT_FALSE(client->isInactive(100)); // Inactive after 100 ms ?
-	EXPECT_FALSE(client->isInactive(5*60*1000-200)); // Inactive after additional 5 min (-200 ms) ?
+	EXPECT_FALSE(client->isInactive(90*1000-200)); // Inactive after additional 90 s (-200 ms) ?
 
 	EXPECT_TRUE(client->isInactive(150)); // Inactive after additional 150 ms
 

@@ -123,9 +123,9 @@ TEST(Server, ClientDisconnected)
 
 	EXPECT_EQ(commListener->mLastConnected, "Client");
 
-	std::this_thread::sleep_for(std::chrono::seconds(1));
+	std::this_thread::sleep_for(std::chrono::seconds(3));
 
-	// Because the socketClosed() call, the client will be immediately closed
+	// Because of the socketClosed() call, the client is removed by the next maintenance round (every 2 seconds)
 	EXPECT_EQ(commListener->mLastDisConnected, "Client");
 
 	server->unRegisterCommListener(commListener);

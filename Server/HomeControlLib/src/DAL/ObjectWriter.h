@@ -8,6 +8,8 @@
 #ifndef DAL_OBJECTWRITER_H_
 #define DAL_OBJECTWRITER_H_
 #include "Comm/CommListenerIf.h"
+#include "DAL/MySql.h"
+#include <string>
 
 
 namespace CommNs
@@ -19,7 +21,7 @@ namespace DalNs {
 class ObjectWriter: public CommNs::CommListenerIf
 {
 public:
-	ObjectWriter(const std::string& server, int port, const std::string& db, const std::string& user, const std::string& pwd);
+	explicit ObjectWriter(const DbConfig& config);
 	virtual ~ObjectWriter();
 
 	//CommListenerIf
@@ -27,11 +29,7 @@ public:
 	void clientDisConnected(const std::string& name);
 	void receiveObject(const std::string name, const CommNs::CommObjectIf* object);
 private:
-	const std::string mServer;
-	const int mPort;
-	const std::string mDb;
-	const std::string mUser;
-	const std::string mPwd;
+	const DbConfig mConfig;
 };
 
 } /* namespace DalNs */

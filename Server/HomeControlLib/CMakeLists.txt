@@ -1,14 +1,3 @@
-
-cmake_minimum_required(VERSION 2.8)
-if(Boost_FOUND)
-	include_directories(${Boost_INCLUDE_DIRS})
-endif()
-
-#INCLUDE_DIRECTORIES( ../libraries )
-INCLUDE_DIRECTORIES(${SYSROOT}/include)
-#INCLUDE_DIRECTORIES(${GFLAGS_PUBLIC_H})
-
-INCLUDE_DIRECTORIES( ./src )
 file(GLOB lib_SRC
     "./src/*.cpp"
     "./src/Comm/*.cpp"
@@ -16,15 +5,15 @@ file(GLOB lib_SRC
     "./src/DAL/*.cpp"
     "./src/Hw/*.cpp"
     "./src/Logic/*.cpp"
-    "./src/Rest/*.cpp"
+    "./src/Rest/QueryDecode.cpp"
 )
+# The rest of Rest/ is not used, and would need cpprest
 
 add_library (HCServerLib ${lib_SRC})
-target_link_libraries (HCServerLib libmysqlcppconn8-static.a)
-target_link_libraries (HCServerLib cpprest)
-target_link_libraries (HCServerLib libssl.a)
-target_link_libraries (HCServerLib libcrypto.a)
-target_link_libraries (HCServerLib dl)
-target_link_libraries (HCServerLib resolv)
-
-#target_link_libraries (HCServerLib glog)
+target_include_directories (HCServerLib PUBLIC ./src)
+target_compile_definitions (HCServerLib PUBLIC BOOST_ERROR_CODE_HEADER_ONLY BOOST_BIND_GLOBAL_PLACEHOLDERS)
+target_link_libraries (HCServerLib glog gflags mariadbclient ssl crypto pthread dl)
+if("${HOMECONTROL_PLATFORM}" STREQUAL "arm")
+    # OpenSSL uses 64 bit atomics, which ARMv6 does not have
+    target_link_libraries (HCServerLib atomic)
+endif()

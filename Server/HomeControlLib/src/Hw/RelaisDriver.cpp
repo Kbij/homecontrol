@@ -35,7 +35,10 @@ void RelaisDriver::relaisOn(char relaisId)
 		data.push_back(Crc8(data));
 		if (mI2C)
 		{
-			mI2C->writeData(mDriverAddress, data);
+			if (!mI2C->writeData(mDriverAddress, data))
+			{
+				LOG(ERROR) << "Relais board does not answer, relais: " << relaisId;
+			}
 		}
 	}
 }
@@ -50,7 +53,10 @@ void RelaisDriver::relaisOff(char relaisId)
 		data.push_back(Crc8(data));
 		if (mI2C)
 		{
-			mI2C->writeData(mDriverAddress, data);
+			if (!mI2C->writeData(mDriverAddress, data))
+			{
+				LOG(ERROR) << "Relais board does not answer, relais: " << relaisId;
+			}
 		}
 	}
 }

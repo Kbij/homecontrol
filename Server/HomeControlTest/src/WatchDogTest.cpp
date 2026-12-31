@@ -56,7 +56,8 @@ TEST(WatchDogTest, EnableDisableWd)
 	delete watchDog;
 
 	//Should be disabled
-	EXPECT_EQ(std::vector<uint8_t>({'W', 0, 71}), i2c->mData[1]);
+	ASSERT_EQ((size_t) 1, i2c->mData.size());
+	EXPECT_EQ(std::vector<uint8_t>({'W', 0, Crc8({'W', 0})}), i2c->mData[0]);
 
 	delete i2c;
 }

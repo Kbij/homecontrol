@@ -1,0 +1,12 @@
+# Copy to /home/pi/hcserver/hcserver.conf (chmod 600). All options: HCServer --helpfull
+--logtostderr=true
+--port=5678
+# Sensors and admin tool. No authentication: internal network only.
+--heatingport=5679
+--dbserver=192.168.10.20
+--dbport=3306
+--dbname=HC_HEATING
+--dbuser=hc
+--dbpassword=
+# Relais board. Without this line no relais is ever switched.
+#--i2c=/dev/i2c-1

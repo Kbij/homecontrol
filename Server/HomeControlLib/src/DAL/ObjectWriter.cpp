@@ -10,7 +10,6 @@
 #include "CommObjects/GpsLocation.h"
 #include "CommObjects/MessageObject.h"
 #include "CommObjects/KeepAlive.h"
-#include <mysqlx/xdevapi.h>
 #include <iostream>
 #include <sstream>
 #include <iomanip>
@@ -19,12 +18,8 @@
 
 namespace DalNs {
 
-ObjectWriter::ObjectWriter(const std::string& server, int port, const std::string& db, const std::string& user, const std::string& pwd):
-	mServer(server),
-	mPort(port),
-	mDb(db),
-	mUser(user),
-	mPwd(pwd)
+ObjectWriter::ObjectWriter(const DbConfig& config):
+	mConfig(config)
 {
 }
 
@@ -37,18 +32,18 @@ void ObjectWriter::clientConnected(const std::string& name)
 	LOG(INFO) << "Client connected: " << name;
 	try
 	{
-		mysqlx::Session sess(mServer, mPort, mUser, mPwd, mDb);
+		MySqlConnection sess(mConfig);
 
 		std::stringstream insert;
 		insert << "INSERT IGNORE INTO Client (clientName)";
-		insert << " VALUES ('" << name << "'); ";
+		insert << " VALUES (" << quoteSql(name) << "); ";
 
-		sess.sql(insert.str()).execute();
+		sess.query(insert.str());
 
 		std::stringstream update;
-		update << "UPDATE Client SET lastMessage = NOW() WHERE clientName = '" << name << "';";
+		update << "UPDATE Client SET lastMessage = NOW() WHERE clientName = " << quoteSql(name) << ";";
 		
-		sess.sql(update.str()).execute();
+		sess.query(update.str());
 	}
 	catch(const std::exception& ex)
 	{
@@ -89,7 +84,7 @@ void ObjectWriter::receiveObject(const std::string name, const CommNs::CommObjec
 				char buffer[32];
 				std::strftime(buffer, 32, "%Y-%m-%d %H:%M:%S",tm);
 				ss << "INSERT INTO Location (idClient,  latitude, longitude, accuracy, timestamp) ";
-				ss << " SELECT idClient, " << location->latitude() << ", " << location->longitude() << ", " << location->accuracy() << ", '" << buffer << "' FROM Client where clientName = '" << name << "' ";
+				ss << " SELECT idClient, " << location->latitude() << ", " << location->longitude() << ", " << location->accuracy() << ", " << quoteSql(buffer) << " FROM Client where clientName = " << quoteSql(name) << " ";
 				insertCmd = ss.str();
 
 			}
@@ -104,11 +99,11 @@ void ObjectWriter::receiveObject(const std::string name, const CommNs::CommObjec
 			}
 		}
 
-		mysqlx::Session sess(mServer, mPort, mUser, mPwd, mDb);
+		MySqlConnection sess(mConfig);
 
 		if  (insertCmd != "")
 		{
-			sess.sql(insertCmd).execute();
+			sess.query(insertCmd);
 		}
 		std::stringstream update;
 		update << "UPDATE Client SET lastMessage = NOW()";
@@ -116,9 +111,9 @@ void ObjectWriter::receiveObject(const std::string name, const CommNs::CommObjec
 		{
 			update << ", batteryLevel = " << batteryLevel;
 		}
-		update << " WHERE clientName = '" << name << "';";
+		update << " WHERE clientName = " << quoteSql(name) << ";";
 
-		sess.sql(update.str()).execute();
+		sess.query(update.str());
 
 	}
 	catch (std::exception &ex)

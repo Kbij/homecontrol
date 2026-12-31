@@ -9,24 +9,17 @@
 
 #include "Comm/Server.h"
 #include "Comm/SocketFactory.h"
-#include "Comm/Serial.h"
-#include "Comm/TemperatureSensors.h"
-#include "Comm/TemperatureSensorsSimulator.h"
-#include "Comm/DMFrameProcessor.h"
-#include "Comm/DMComm.h"
-#include "Comm/TemperatureSourceIf.h"
-#include "DAL/TemperatureWriter.h"
+#include "Comm/HeatingServer.h"
+#include "DAL/HeatingDal.h"
 #include "DAL/HomeControlDal.h"
-#include "Logic/ObjectPrinter.h"
-#include "Logic/TemperatureFilter.h"
-#include "Logic/CommRouter.h"
+#include "DAL/ObjectWriter.h"
 #include "Logic/AdminController.h"
-#include "Logic/SystemClock.h"
-#include "Logic/Timer.h"
+#include "Logic/CommRouter.h"
 #include "Logic/HeaterControl.h"
+#include "Logic/HeatingController.h"
+#include "Logic/RelaisScheduler.h"
 #include "Hw/I2C.h"
 #include "Hw/RelaisDriver.h"
-#include "DAL/ObjectWriter.h"
 #include <string>
 #include <glog/logging.h>
 #include <gflags/gflags.h>
@@ -36,16 +29,22 @@
 #include <sys/stat.h>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <thread>
 #include <mutex>
 #include <condition_variable>
 
 DEFINE_bool(daemon, false, "Run Server as Daemon");
 DEFINE_string(pidfile,"","Pid file when running as Daemon");
-DEFINE_int32(simulate, 0, "The number of simulation sensors");
-DEFINE_string(serial, "", "Serial port to use"); ///dev/ttyUSB0
-DEFINE_string(i2c, "/dev/i2c-1", "I2C port to use");
+DEFINE_string(i2c, "", "I2C bus of the relais board, like /dev/i2c-1. Empty: no relais board");
+DEFINE_int32(port, 5678, "Port for the Android app");
+DEFINE_int32(heatingport, 5679, "Port for the sensors and the admin tool. No authentication: internal network only");
+// Put the password in a file that only the server can read, and use --flagfile
 DEFINE_string(dbserver, "192.168.10.20", "Database server");
+DEFINE_int32(dbport, 3306, "Port of the database server");
+DEFINE_string(dbname, "HC_HEATING", "Database");
+DEFINE_string(dbuser, "hc", "Database user");
+DEFINE_string(dbpassword, "", "Database password");
 
 void signal_handler(int sig);
 void daemonize();
@@ -54,9 +53,9 @@ std::condition_variable exitCv;
 std::mutex exitMutex;
 bool exitMain = false;
 int pidFilehandle;
-const uint8_t XBEE_CHANNEL = 0x17;
 const uint8_t RELAIS_ADDRESS = 0x08;
-const int RELAIS_TIMEOUT_SECONDS = 120; //Thermostats must send there temperature within this time
+// The board processes one command per second, and its loop takes slightly longer
+const std::chrono::milliseconds RELAIS_COMMAND_INTERVAL(1200);
 
 void signal_handler(int sig)
 {
@@ -193,6 +192,7 @@ int main (int argc, char* argv[])
 		daemonize();
 	}
 	registerSignals();
+	int result = EXIT_SUCCESS;
 
     try
     {
@@ -202,96 +202,54 @@ int main (int argc, char* argv[])
 		LOG(INFO) << "======================";
 		LOG(INFO) << "Build on: " << __DATE__ << ", " << __TIME__;
 
-		DalNs::ObjectWriter* writer = new DalNs::ObjectWriter(FLAGS_dbserver, 33060, "HC_DB", "hc", "bugs bunny");
-		DalNs::HomeControlDal* dal = new DalNs::HomeControlDal(FLAGS_dbserver, 33060, "HC_DB", "hc", "bugs bunny");
+		const DalNs::DbConfig dbConfig = {FLAGS_dbserver, FLAGS_dbport, FLAGS_dbname, FLAGS_dbuser, FLAGS_dbpassword};
+		// Destroyed in reverse order
+		DalNs::ObjectWriter writer(dbConfig);
+		DalNs::HomeControlDal dal(dbConfig);
+		DalNs::HeatingDal heatingDal(dbConfig);
 
-		CommNs::SocketFactory* factory = new CommNs::SocketFactory;
-		CommNs::Server* server = new CommNs::Server(factory, 5678, dal);
-
-		server->registerCommListener(writer);
-
-		// Admin mode (swipe-left live-location screen in HARemote): independent of the
-		// temperature/heater hardware below, so - unlike CommRouter - it's constructed
-		// unconditionally rather than only when FLAGS_serial/FLAGS_simulate is set.
-		LogicNs::AdminController* adminController = new LogicNs::AdminController(dal, server);
-
-		HwNs::I2C* i2c = nullptr;
-		HwNs::RelaisDriver* relais = nullptr;
-		LogicNs::HeaterControl* heaterControl = nullptr;
-		CommNs::Serial* serial = nullptr;
-		CommNs::DMFrameProcessor* frameProcessor = nullptr;
-		CommNs::DMComm* dmComm = nullptr;
-		CommNs::TemperatureSourceIf* sensors = nullptr;
-		LogicNs::SystemClock clock;
-
-		LogicNs::Timer* timer = nullptr;
-		LogicNs::TemperatureFilter* filter = nullptr;
-		DalNs::TemperatureWriter* tempWriter = nullptr;
-		LogicNs::CommRouter* commRouter = nullptr;
-
-		if (FLAGS_serial != "" || FLAGS_simulate > 0)
+		std::unique_ptr<HwNs::I2C> i2c;
+		std::unique_ptr<HwNs::RelaisDriver> relais;
+		std::unique_ptr<LogicNs::HeaterControl> heaterControl;
+		std::unique_ptr<LogicNs::RelaisScheduler> relaisScheduler;
+		if (FLAGS_i2c != "")
 		{
-			if (FLAGS_simulate == 0)
-			{
-				LOG(INFO) << "Using I2C Bus for relais: " << FLAGS_i2c;
-				i2c = new HwNs::I2C(FLAGS_i2c);
-				relais = new HwNs::RelaisDriver(i2c, RELAIS_ADDRESS, RELAIS_TIMEOUT_SECONDS);
-				heaterControl = new LogicNs::HeaterControl(relais);
-				LOG(INFO) << "Using serial port: " << FLAGS_serial;
-				serial = new CommNs::Serial(FLAGS_serial, 38400);
-				serial->openSerial();
-				frameProcessor = new CommNs::DMFrameProcessor(serial);
-				dmComm = new CommNs::DMComm(frameProcessor, XBEE_CHANNEL, {0x12, 0x13});
-				sensors = new CommNs::TemperatureSensors(dmComm);
-			}
-			else
-			{
-				LOG(INFO) << "Simulating with number of sensors: " << FLAGS_simulate;
-				sensors = new CommNs::TemperatureSensorsSimulator(FLAGS_simulate);
-			}
-
-			timer = new LogicNs::Timer(clock, sensors);
-			filter = new LogicNs::TemperatureFilter(sensors, 0.2);
-			tempWriter = new DalNs::TemperatureWriter(filter);
-			commRouter = new LogicNs::CommRouter(dal, server, filter, heaterControl);
+			LOG(INFO) << "Using I2C Bus for relais: " << FLAGS_i2c;
+			i2c.reset(new HwNs::I2C(FLAGS_i2c));
+			relais.reset(new HwNs::RelaisDriver(i2c.get(), RELAIS_ADDRESS, LogicNs::RELAIS_TIMEOUT_SECONDS));
+			heaterControl.reset(new LogicNs::HeaterControl(relais.get()));
+			relaisScheduler.reset(new LogicNs::RelaisScheduler(heaterControl.get(), RELAIS_COMMAND_INTERVAL));
 		}
-    	// Wait until application stopped by a signal handler
-        std::unique_lock<std::mutex> lk(exitMutex);
-        exitCv.wait(lk, []{return exitMain;});
+		else
+		{
+			LOG(WARNING) << "No I2C bus configured: the heaters are not switched";
+		}
 
-        delete adminController;
+		LogicNs::HeatingController heatingController(&heatingDal, relaisScheduler.get());
+		CommNs::SocketFactory factory;
+		CommNs::Server server(&factory, FLAGS_port, &dal);
+		server.registerCommListener(&writer);
+		{
+			// Admin mode (swipe-left live-location screen in HARemote)
+			LogicNs::AdminController adminController(&dal, &server);
+			LogicNs::CommRouter commRouter(&server, &heatingController);
+			CommNs::HeatingServer heatingServer(&heatingController, FLAGS_heatingport);
 
-        if (commRouter) delete commRouter;
-        if (tempWriter) delete tempWriter;
-        if (filter) delete filter;
-        if (timer) delete timer;
-
-        if (serial != nullptr)
-        {
-        	delete sensors;
-        	delete dmComm;
-        	delete frameProcessor;
-        	delete serial;
-        	delete heaterControl;
-        	delete relais;
-        	delete i2c;
-        }
-
-        server->unRegisterCommListener(writer);
-
-        delete writer;
-        delete server;
-        delete dal;
-        delete factory;
+			// Wait until application stopped by a signal handler
+			std::unique_lock<std::mutex> lk(exitMutex);
+			exitCv.wait(lk, []{return exitMain;});
+		}
+		server.unRegisterCommListener(&writer);
     }
 	catch (std::exception& ex)
 	{
 		std::cerr << "Exception: " << ex.what() << std::endl;
 		LOG(ERROR) << "Exception: " << ex.what();
+		result = EXIT_FAILURE;
 	}
 
 	LOG(INFO) << "Bye...";
 	google::ShutdownGoogleLogging();
 	google::ShutDownCommandLineFlags();
-	return EXIT_SUCCESS;
+	return result;
 }

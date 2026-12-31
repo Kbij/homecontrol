@@ -8,7 +8,9 @@
 #include <Hw/I2C.h>
 #include <glog/logging.h>
 #include <stdio.h>
-#include <exception>
+#include <cstring>
+#include <stdexcept>
+#include <unistd.h>
 #include <iomanip>
 #include <fcntl.h>
 #include <sys/ioctl.h>
@@ -69,9 +71,7 @@ bool I2C::readWriteData(uint8_t address, const std::vector<uint8_t>& writeData, 
 	int i2cFile;
 	if ((i2cFile = open(mI2CFileName.c_str(), O_RDWR)) < 0)
 	{
-		std::string  ex("Failed to open bus");
-		ex += strerror(errno);
-		throw ex;
+		throw std::runtime_error("Failed to open bus (" + mI2CFileName + "): " + strerror(errno));
 	}
 	// Set the port options and set the address of the device we wish to speak to
 	if (ioctl(i2cFile, I2C_SLAVE, address) < 0)

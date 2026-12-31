@@ -6,7 +6,6 @@
  */
 
 #include <DAL/HomeControlDal.h>
-#include <mysqlx/xdevapi.h>
 #include <sstream>
 #include <iomanip>
 #include <glog/logging.h>
@@ -14,193 +13,14 @@
 
 namespace DalNs {
 
-HomeControlDal::HomeControlDal(const std::string& server, int port, const std::string& db, const std::string& user, const std::string& pwd):
-	mServer(server),
-	mPort(port),
-	mDb(db),
-	mUser(user),
-	mPwd(pwd),
-	mHeaterState()
+HomeControlDal::HomeControlDal(const DbConfig& config):
+	mConfig(config)
 {
-	LOG(INFO) << "SQL Server: " << server;
+	LOG(INFO) << "SQL Server: " << config.Server << ", database: " << config.Db;
 }
 
 HomeControlDal::~HomeControlDal()
 {
-}
-
-RoomConfig* HomeControlDal::findRoomByRoomId(const std::string& roomId)
-{
-	LOG(INFO) << "Find room by RoomId: " << roomId;
-	RoomConfig* result = nullptr;
-	// try
-	// {
-	// 	std::stringstream select;
-	// 	select << "SELECT TemperatureSensor.sensorAddress, Room.Name, Room.RoomId, Room.HeaterOutput FROM Room ";
-	// 	select << "	INNER JOIN TemperatureSensor on Room.idRoom = TemperatureSensor.idRoom ";
-	// 	select << " WHERE Room.RoomId = '" << roomId << "'";
-
-	// 	sql::Driver *driver;
-	// 	sql::Connection *con;
-	// 	sql::Statement *stmt;
-
-	// 	/* Create a connection */
-	// 	driver = get_driver_instance();
-	// 	driver->threadInit();
-	// 	con = driver->connect(mServer, mUser, mPwd);
-	// 	/* Connect to the MySQL test database */
-	// 	con->setSchema("HC_DB");
-
-	// 	stmt = con->createStatement();
-	// 	sql::ResultSet *res =  stmt->executeQuery(select.str());
-
-	// 	if (res->rowsCount() > 0)
-	// 	{
-	// 		result = new RoomConfig;
-	// 		while (res->next())
-	// 		{
-	// 			result->RoomName = res->getString("Name");
-	// 			result->RoomId = res->getString("RoomId");
-	// 			result->HeaterOutput = res->getInt("HeaterOutput");
-	// 			result->SensorIds.push_back(res->getString("sensorAddress"));
-	// 		}
-	// 	}
-	// 	delete res;
-	// 	delete stmt;
-
-	// 	con->close();
-	// 	delete con;
-	// 	driver->threadEnd();
-
-	// }
-	// catch (sql::SQLException &ex)
-	// {
-	// 	LOG(ERROR) << "clientConnected, SQLExceptin: " << ex.what() << ", MySQL error code: " << ex.getErrorCode() << ", SQLState: " << ex.getSQLState();
-	// }
-
-	// if (result == nullptr)
-	// {
-	// 	LOG(INFO) << "Room not found";
-	// }
-	// else
-	// {
-	// 	LOG(INFO) << "Room found: " << result->RoomName << ", config: " <<  result->toString();
-	// }
-	return result;
-}
-
-RoomConfig* HomeControlDal::findRoomBySensorId(const std::string& sensorId)
-{
-	LOG(INFO) << "Find room by SendorId: " << sensorId;
-	RoomConfig* result = nullptr;
-	// try
-	// {
-	// 	std::stringstream select;
-	// 	select << "SELECT slaveSensor.sensorAddress, Room.Name, Room.RoomId, Room.HeaterOutput FROM HC_DB.TemperatureSensor as masterSensor ";
-	// 	select << "	INNER JOIN Room on masterSensor.idRoom = Room.idRoom ";
-	// 	select << " INNER JOIN TemperatureSensor as slaveSensor on masterSensor.idRoom = slaveSensor.idRoom ";
-	// 	select << " WHERE masterSensor.sensorAddress = '" << sensorId << "'";
-
-	// 	sql::Driver *driver;
-
-	// 	sql::Connection *con;
-	// 	sql::Statement *stmt;
-
-	// 	/* Create a connection */
-	// 	driver = get_driver_instance();
-	// 	driver->threadInit();
-	// 	con = driver->connect(mServer, mUser, mPwd);
-	// 	/* Connect to the MySQL test database */
-	// 	con->setSchema("HC_DB");
-
-	// 	stmt = con->createStatement();
-	// 	sql::ResultSet *res =  stmt->executeQuery(select.str());
-
-	// 	if (res->rowsCount() > 0)
-	// 	{
-	// 		result = new RoomConfig;
-	// 		while (res->next())
-	// 		{
-	// 			result->RoomName = res->getString("Name");
-	// 			result->RoomId = res->getString("RoomId");
-	// 			result->HeaterOutput = res->getInt("HeaterOutput");
-	// 			result->SensorIds.push_back(res->getString("sensorAddress"));
-	// 		}
-	// 	}
-	// 	delete res;
-	// 	delete stmt;
-
-	// 	con->close();
-	// 	delete con;
-	// 	driver->threadEnd();
-
-	// }
-	// catch (sql::SQLException &ex)
-	// {
-	// 	LOG(ERROR) << "clientConnected, SQLExceptin: " << ex.what() << ", MySQL error code: " << ex.getErrorCode() << ", SQLState: " << ex.getSQLState();
-	// }
-	// if (result == nullptr)
-	// {
-	// 	LOG(INFO) << "Room not found";
-	// }
-	// else
-	// {
-	// 	LOG(INFO) << "Room found: " << result->RoomName << ", config: " <<  result->toString();
-	// }
-	return result;
-}
-
-double HomeControlDal::getSensorCalibration(const std::string& sensorId)
-{
-	LOG(INFO) << "Find Calibration for SendorId: " << sensorId;
-	double result = 0;
-	// try
-	// {
-	// 	std::stringstream select;
-	// 	select << "SELECT calibration FROM HC_DB.TemperatureSensor  ";
-	// 	select << " WHERE sensorAddress = '" << sensorId << "'";
-
-	// 	sql::Driver *driver;
-
-	// 	sql::Connection *con;
-	// 	sql::Statement *stmt;
-
-	// 	/* Create a connection */
-	// 	driver = get_driver_instance();
-	// 	driver->threadInit();
-	// 	con = driver->connect(mServer, mUser, mPwd);
-	// 	/* Connect to the MySQL test database */
-	// 	con->setSchema("HC_DB");
-
-	// 	stmt = con->createStatement();
-	// 	sql::ResultSet *res =  stmt->executeQuery(select.str());
-
-	// 	if (res->rowsCount() > 0)
-	// 	{
-	// 		while (res->next())
-	// 		{
-	// 			result = res->getDouble("calibration");
-	// 		}
-	// 	}
-	// 	else
-	// 	{
-	// 		LOG(ERROR) << "Calibration not found";
-	// 	}
-	// 	delete res;
-	// 	delete stmt;
-
-	// 	con->close();
-	// 	delete con;
-	// 	driver->threadEnd();
-
-	// }
-	// catch (sql::SQLException &ex)
-	// {
-	// 	LOG(ERROR) << "clientConnected, SQLExceptin: " << ex.what() << ", MySQL error code: " << ex.getErrorCode() << ", SQLState: " << ex.getSQLState();
-	// }
-
-	// LOG(INFO) << "Calibration for sensor: " << sensorId << ": " << result;
-	return result;
 }
 
 int HomeControlDal::locationInterval(const std::string& clientId)
@@ -214,17 +34,17 @@ int HomeControlDal::locationInterval(const std::string& clientId)
 		// locationInterval yet, so the column is NULL until someone configures one for this
 		// client - coalesce that to 0 here instead of letting the NULL->int conversion below
 		// throw on every maintenance tick for a brand new client.
-		select << "SELECT IFNULL(locationInterval, 0) FROM HC_DB.Client ";
-		select << " WHERE clientName = '" << clientId << "'";
+		select << "SELECT IFNULL(locationInterval, 0) FROM Client ";
+		select << " WHERE clientName = " << quoteSql(clientId);
 
-		mysqlx::Session sess(mServer, mPort, mUser, mPwd, mDb);
+		MySqlConnection sess(mConfig);
 
 
-		auto locationInterval = sess.sql(select.str()).execute();
+		auto locationInterval = sess.query(select.str());
 
-		mysqlx::Row row = locationInterval.fetchOne();
-		if (row)
+		if (!locationInterval.empty())
 		{
+			const DbRow& row = locationInterval.front();
 			result = row[0];
 		}
 	}
@@ -237,107 +57,27 @@ int HomeControlDal::locationInterval(const std::string& clientId)
 	return result;
 }
 
-void HomeControlDal::writeHeaterOn(const std::string& roomId)
-{
-	bool writeState = false;
-	//Force the first write
-	if (mHeaterState.find(roomId) == mHeaterState.end())
-	{
-		writeState = true;
-	}
-	else
-	{
-		//State has changed
-		if (!mHeaterState[roomId]) writeState = true;
-	}
-
-	mHeaterState[roomId] = true;
-
-	if (writeState)
-	{
-		writeHeaterState(roomId, true);
-	}
-}
-
-void HomeControlDal::writeHeaterOff(const std::string& roomId)
-{
-	bool writeState = false;
-	//Force the first write
-	if (mHeaterState.find(roomId) == mHeaterState.end())
-	{
-		writeState = true;
-	}
-	else
-	{
-		//State has changed
-		if (mHeaterState[roomId]) writeState = true;
-	}
-
-	mHeaterState[roomId] = false;
-
-	if (writeState)
-	{
-		writeHeaterState(roomId, false);
-	}
-}
-
-void HomeControlDal::writeHeaterState(const std::string& roomId, bool state)
-{
-	// try
-	// {
-	// 	VLOG(1) << "Writing heaterstate: " << state  << ", from room: " << roomId;
-
-	// 	std::stringstream insert;
-	// 	insert << "INSERT INTO RoomHeaterState(idRoom, heater, date) ";
-	// 	insert << " SELECT idRoom, " << state << ", NOW() FROM Room WHERE RoomId = '" << roomId << "'";
-
-	// 	sql::Driver *driver;
-	// 	sql::Connection *con;
-	// 	sql::Statement *stmt;
-
-	// 	/* Create a connection */
-	// 	driver = get_driver_instance();
-	// 	driver->threadInit();
-	// 	con = driver->connect(mServer, mUser, mPwd);
-
-	// 	con->setSchema("HC_DB");
-
-	// 	stmt = con->createStatement();
-	// 	stmt->execute(insert.str());
-	// 	delete stmt;
-
-	// 	con->close();
-	// 	delete con;
-	// 	driver->threadEnd();
-	// }
-	// catch (sql::SQLException &ex)
-	// {
-	// 	LOG(ERROR) << "Write heater state, SQLExceptin: " << ex.what() << ", MySQL error code: " << ex.getErrorCode() << ", SQLState: " << ex.getSQLState();
-	// }
-
-}
-
 int HomeControlDal::findDevice(const std::string& deviceName)
 {
 	VLOG(1) << "Find device:: " << deviceName;
 	int result = -1;
 	try
 	{
-		mysqlx::Session sess(mServer, mPort, mUser, mPwd, mDb);
+		MySqlConnection sess(mConfig);
 
 		std::stringstream insert;
-		insert << "INSERT IGNORE INTO HC_DB.Client (clientName, locationInterval)";
-		insert << " VALUES ('" << deviceName << "', 0); ";
+		insert << "INSERT IGNORE INTO Client (clientName, locationInterval)";
+		insert << " VALUES (" << quoteSql(deviceName) << ", 0); ";
 
-		sess.sql(insert.str()).execute();
+		sess.query(insert.str());
 
 	    std::stringstream select;
-		select << "SELECT idClient  FROM HC_DB.Client ";
-		select << " WHERE clientName = '" << deviceName << "'";
+		select << "SELECT idClient  FROM Client ";
+		select << " WHERE clientName = " << quoteSql(deviceName);
 
-		auto deviceSelect = sess.sql(select.str()).execute();
+		auto deviceSelect = sess.query(select.str());
 
-		mysqlx::Row row = deviceSelect.fetchOne();
+		const DbRow& row = deviceSelect.at(0);
 		result = row[0];
 	}
 	catch (std::exception &ex)
@@ -359,17 +99,17 @@ void HomeControlDal::logLocation(int deviceId, double lat, double lon, double ac
 		char buffer[32];
 		std::strftime(buffer, 32, "%Y-%m-%d %H:%M:%S",tm);
 		insertCmd << "INSERT INTO Location (idClient,  latitude, longitude, accuracy, timestamp) ";
-		insertCmd << " Values (" << deviceId << ", " << lat << ", " << lon << ", " << accuracy << ", '" << buffer << "')";
+		insertCmd << " Values (" << deviceId << ", " << lat << ", " << lon << ", " << accuracy << ", " << quoteSql(buffer) << ")";
 		VLOG(1) << "insertCmd: " << insertCmd.str();
 
-		mysqlx::Session sess(mServer, mPort, mUser, mPwd, mDb);
+		MySqlConnection sess(mConfig);
 
-		sess.sql(insertCmd.str()).execute();
+		sess.query(insertCmd.str());
 
 		std::stringstream update;
 		update << "UPDATE Client SET lastMessage = NOW(), batteryLevel = " << batteryLevel << " Where idClient = " << deviceId;
 		VLOG(1) << "update: " << update.str();
-		sess.sql(update.str()).execute();
+		sess.query(update.str());
 	}
 	catch (std::exception &ex)
 	{
@@ -387,17 +127,17 @@ std::string HomeControlDal::adminCode(const std::string& clientId)
 		// IFNULL: a client with no admin PIN configured has a NULL adminCode column;
 		// coalesce that to "" so the string<->NULL conversion doesn't throw, same as
 		// locationInterval() does above for its own nullable column.
-		select << "SELECT IFNULL(adminCode, '') FROM HC_DB.Client ";
-		select << " WHERE clientName = '" << clientId << "'";
+		select << "SELECT IFNULL(adminCode, '') FROM Client ";
+		select << " WHERE clientName = " << quoteSql(clientId);
 
-		mysqlx::Session sess(mServer, mPort, mUser, mPwd, mDb);
+		MySqlConnection sess(mConfig);
 
-		auto adminCodeResult = sess.sql(select.str()).execute();
+		auto adminCodeResult = sess.query(select.str());
 
-		mysqlx::Row row = adminCodeResult.fetchOne();
-		if (row)
+		if (!adminCodeResult.empty())
 		{
-			result = (std::string) row[0];
+			const DbRow& row = adminCodeResult.front();
+			result = row[0].str();
 		}
 	}
 	catch (std::exception &ex)
@@ -415,14 +155,14 @@ std::vector<std::string> HomeControlDal::allClientNames()
 	try
 	{
 		std::stringstream select;
-		select << "SELECT clientName FROM HC_DB.Client ORDER BY clientName";
+		select << "SELECT clientName FROM Client ORDER BY clientName";
 
-		mysqlx::Session sess(mServer, mPort, mUser, mPwd, mDb);
+		MySqlConnection sess(mConfig);
 
-		auto clientResult = sess.sql(select.str()).execute();
-		for (mysqlx::Row row : clientResult.fetchAll())
+		auto clientResult = sess.query(select.str());
+		for (const DbRow& row : clientResult)
 		{
-			result.push_back((std::string) row[0]);
+			result.push_back(row[0].str());
 		}
 	}
 	catch (std::exception &ex)
@@ -442,14 +182,14 @@ std::vector<LocationPoint> HomeControlDal::locationHistory(const std::string& cl
 		std::stringstream select;
 		select << "SELECT latitude, longitude, UNIX_TIMESTAMP(timestamp) FROM Location ";
 		select << " INNER JOIN Client ON Location.idClient = Client.idClient ";
-		select << " WHERE Client.clientName = '" << clientId << "' ";
+		select << " WHERE Client.clientName = " << quoteSql(clientId) << " ";
 		select << " AND timestamp >= NOW() - INTERVAL " << minutes << " MINUTE ";
 		select << " ORDER BY timestamp ASC";
 
-		mysqlx::Session sess(mServer, mPort, mUser, mPwd, mDb);
+		MySqlConnection sess(mConfig);
 
-		auto historyResult = sess.sql(select.str()).execute();
-		for (mysqlx::Row row : historyResult.fetchAll())
+		auto historyResult = sess.query(select.str());
+		for (const DbRow& row : historyResult)
 		{
 			LocationPoint point;
 			point.Latitude = row[0];
@@ -478,14 +218,14 @@ void HomeControlDal::updateGeofence(const std::string& clientId, double lat, dou
 		// report of the same fence) only touches geofenceUpdatedAt, leaving the original
 		// creation time and center/radius alone. That's what makes CreatedAt vs. UpdatedAt
 		// meaningful to show separately on the admin map (see AdminController).
-		update << "UPDATE HC_DB.Client SET ";
+		update << "UPDATE Client SET ";
 		update << " geofenceLat = " << lat << ", geofenceLon = " << lon << ", geofenceRadius = " << radiusMeters << ", ";
 		update << " geofenceCreatedAt = IF(geofenceCreatedAt IS NULL, NOW(), geofenceCreatedAt), ";
 		update << " geofenceUpdatedAt = NOW() ";
-		update << " WHERE clientName = '" << clientId << "'";
+		update << " WHERE clientName = " << quoteSql(clientId);
 
-		mysqlx::Session sess(mServer, mPort, mUser, mPwd, mDb);
-		sess.sql(update.str()).execute();
+		MySqlConnection sess(mConfig);
+		sess.query(update.str());
 	}
 	catch (std::exception &ex)
 	{
@@ -499,13 +239,13 @@ void HomeControlDal::clearGeofence(const std::string& clientId)
 	try
 	{
 		std::stringstream update;
-		update << "UPDATE HC_DB.Client SET ";
+		update << "UPDATE Client SET ";
 		update << " geofenceLat = NULL, geofenceLon = NULL, geofenceRadius = NULL, ";
 		update << " geofenceCreatedAt = NULL, geofenceUpdatedAt = NULL ";
-		update << " WHERE clientName = '" << clientId << "'";
+		update << " WHERE clientName = " << quoteSql(clientId);
 
-		mysqlx::Session sess(mServer, mPort, mUser, mPwd, mDb);
-		sess.sql(update.str()).execute();
+		MySqlConnection sess(mConfig);
+		sess.query(update.str());
 	}
 	catch (std::exception &ex)
 	{
@@ -521,16 +261,16 @@ time_t HomeControlDal::lastMessage(const std::string& clientId)
 	{
 		std::stringstream select;
 		// IFNULL, same reasoning as locationInterval()/adminCode() above.
-		select << "SELECT IFNULL(UNIX_TIMESTAMP(lastMessage), 0) FROM HC_DB.Client ";
-		select << " WHERE clientName = '" << clientId << "'";
+		select << "SELECT IFNULL(UNIX_TIMESTAMP(lastMessage), 0) FROM Client ";
+		select << " WHERE clientName = " << quoteSql(clientId);
 
-		mysqlx::Session sess(mServer, mPort, mUser, mPwd, mDb);
+		MySqlConnection sess(mConfig);
 
-		auto lastMessageResult = sess.sql(select.str()).execute();
+		auto lastMessageResult = sess.query(select.str());
 
-		mysqlx::Row row = lastMessageResult.fetchOne();
-		if (row)
+		if (!lastMessageResult.empty())
 		{
+			const DbRow& row = lastMessageResult.front();
 			result = (time_t)(int64_t) row[0];
 		}
 	}
@@ -554,14 +294,14 @@ GeofenceInfo HomeControlDal::geofence(const std::string& clientId)
 		select << "SELECT IFNULL(geofenceLat, 0), IFNULL(geofenceLon, 0), IFNULL(geofenceRadius, 0), ";
 		select << " IFNULL(UNIX_TIMESTAMP(geofenceCreatedAt), 0), IFNULL(UNIX_TIMESTAMP(geofenceUpdatedAt), 0), ";
 		select << " (geofenceCreatedAt IS NOT NULL) ";
-		select << " FROM HC_DB.Client WHERE clientName = '" << clientId << "'";
+		select << " FROM Client WHERE clientName = " << quoteSql(clientId);
 
-		mysqlx::Session sess(mServer, mPort, mUser, mPwd, mDb);
-		auto geofenceResult = sess.sql(select.str()).execute();
+		MySqlConnection sess(mConfig);
+		auto geofenceResult = sess.query(select.str());
 
-		mysqlx::Row row = geofenceResult.fetchOne();
-		if (row)
+		if (!geofenceResult.empty())
 		{
+			const DbRow& row = geofenceResult.front();
 			result.Latitude = row[0];
 			result.Longitude = row[1];
 			result.RadiusMeters = row[2];

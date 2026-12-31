@@ -9,37 +9,27 @@
 #include <glog/logging.h>
 #include <gflags/gflags.h>
 
-DEFINE_bool(server, false, "Run live test as Server");
-DEFINE_bool(client, false, "Run live test as Client");
+// The Database tests only run with -dbserver. They change data: only use them on a test database.
+DEFINE_string(dbserver, "", "Database server for the Database tests");
+DEFINE_int32(dbport, 3306, "Database port");
+DEFINE_string(dbname, "HC_HEATING", "Database");
+DEFINE_string(dbuser, "root", "Database user");
+DEFINE_string(dbpassword, "", "Database password");
 
 GTEST_API_ int main(int argc, char **argv)
 {
+	testing::InitGoogleTest(&argc, argv);
 	google::SetVersionString("1.0.0");
 	google::ParseCommandLineFlags(&argc, &argv, true);
-
 	google::InitGoogleLogging("Home Control Test");
-	testing::InitGoogleTest(&argc, argv);
-	testing::GTEST_FLAG(filter) = "-LiveTest.*";
-
-
-//	testing::GTEST_FLAG(filter) = "CommRouter.SendTemperatureToCommServer";
-	testing::GTEST_FLAG(filter) = "QueryDecodeTest.*";
-
-
-	if (FLAGS_server)
+	if (FLAGS_dbserver.empty())
 	{
-		testing::GTEST_FLAG(filter) = "LiveTest.TempSensorsServer";
-	}
-	if (FLAGS_client)
-	{
-		testing::GTEST_FLAG(filter) = "LiveTest.Client";
+		std::string filter = testing::GTEST_FLAG(filter);
+		testing::GTEST_FLAG(filter) = filter + (filter.find('-') == std::string::npos ? "-" : ":") + "Database.*";
 	}
 
 	FLAGS_logtostderr=1;
-//	FLAGS_v = 3;
-
-	//FLAGS_minloglevel = 100;
-    int result = RUN_ALL_TESTS();
+	int result = RUN_ALL_TESTS();
 
 	google::ShutdownGoogleLogging();
 	google::ShutDownCommandLineFlags();
