@@ -1,7 +1,9 @@
 ﻿using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.Linq;
 
 namespace HeatingAdmin
 {
@@ -24,6 +26,12 @@ namespace HeatingAdmin
             HeaterOn = Get(json, "heaterOn") as bool? ?? false;
             HeaterOutput = (int?)ToDouble(Get(json, "heaterOutput"));
             Learning = Get(json, "learning") as bool?;
+            ScheduleEnabled = Get(json, "scheduleEnabled") as bool?;
+            var schedule = Get(json, "schedule") as IEnumerable;
+            if (schedule != null)
+            {
+                Schedule = schedule.Cast<IDictionary<string, object>>().Select(entry => new ScheduleEntry(entry)).ToList();
+            }
         }
 
         public string RoomId { get; private set; }
@@ -37,6 +45,10 @@ namespace HeatingAdmin
         public int? HeaterOutput { get; private set; }
         /// <summary>True while the PID controller measures how the room reacts. null when unknown</summary>
         public bool? Learning { get; private set; }
+        /// <summary>Sorted by time, empty without schedule. null when the server doesn't support it</summary>
+        public List<ScheduleEntry> Schedule { get; private set; }
+        /// <summary>null when the server doesn't support switching the schedule off, nor days in the schedule</summary>
+        public bool? ScheduleEnabled { get; private set; }
 
         public string DisplayName
         {

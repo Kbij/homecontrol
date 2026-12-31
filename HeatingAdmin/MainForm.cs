@@ -51,11 +51,14 @@ namespace HeatingAdmin
         private readonly Button mSaveTemperature = new Button { Text = "Set", AutoSize = true };
         private readonly ComboBox mPeriod = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 100 };
         private readonly FlowLayoutPanel mEditPanel = new FlowLayoutPanel();
-        private readonly Button mCheckSensor = new Button { Text = "Check sensor", AutoSize = true, Enabled = false };
-        private readonly Label mSensorLabel = new Label
+        private readonly Button mEditSchedule = new Button { Text = "Schedule...", AutoSize = true, Enabled = false };
+        private readonly CheckBox mScheduleEnabled = new CheckBox
         {
-            Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft
+            Text = "On", AutoSize = true, AutoCheck = false, Anchor = AnchorStyles.Left, Enabled = false
         };
+        private readonly Label mScheduleLabel = CreateInfoLabel();
+        private readonly Button mCheckSensor = new Button { Text = "Check sensor", AutoSize = true, Enabled = false };
+        private readonly Label mSensorLabel = CreateInfoLabel();
         private readonly TemperatureChart mChart = new TemperatureChart { Dock = DockStyle.Fill };
         private readonly Label mConnectionLabel = new Label
         {
@@ -88,6 +91,8 @@ namespace HeatingAdmin
             mGrid.SelectionChanged += (sender, e) => { if (!mUpdatingGrid) SelectRoom(); };
             mSaveRoom.Click += (sender, e) => SaveRoom();
             mSaveTemperature.Click += (sender, e) => SaveTemperature();
+            mScheduleEnabled.Click += (sender, e) => SwitchSchedule();
+            mEditSchedule.Click += (sender, e) => EditSchedule();
             mCheckSensor.Click += (sender, e) => CheckSensor();
             mPeriod.SelectedIndexChanged += (sender, e) => RequestHistory(true);
             mTimer.Tick += (sender, e) => OnTimer();
@@ -145,11 +150,13 @@ namespace HeatingAdmin
             mGrid.ColumnHeadersDefaultCellStyle.SelectionBackColor = COLUMN_HEADER_COLOR;
             mGrid.ColumnHeadersDefaultCellStyle.ForeColor = HEADER_COLOR;
             mGrid.ColumnHeadersDefaultCellStyle.Padding = new Padding(4, 5, 4, 5);
-            foreach (string header in new[] { "Room", "Temperature", "Measured", "Set to", "Heater", "Control", "Relay", "Room id" })
+            foreach (string header in new[] { "Room", "Temperature", "Measured", "Set to", "Schedule", "Heater", "Control", "Relay", "Room id" })
             {
                 int column = mGrid.Columns.Add(header, header);
                 mGrid.Columns[column].SortMode = DataGridViewColumnSortMode.NotSortable;
             }
+            mGrid.Columns["Relay"].FillWeight = 60;
+            mGrid.Columns["Room id"].FillWeight = 130;
 
             mOutput.Items.Add(NO_OUTPUT);
             for (int i = 0; i < OUTPUT_COUNT; i++) mOutput.Items.Add(i.ToString(CultureInfo.InvariantCulture));
@@ -169,6 +176,7 @@ namespace HeatingAdmin
             mEditPanel.BackColor = PANEL_COLOR;
             StyleButton(mSaveRoom);
             StyleButton(mSaveTemperature);
+            StyleButton(mEditSchedule);
             StyleButton(mCheckSensor);
             mEditPanel.Padding = new Padding(4, 6, 4, 6);
             mEditPanel.Controls.AddRange(new Control[]
@@ -189,7 +197,7 @@ namespace HeatingAdmin
             layout.Controls.Add(CreateHeader(), 0, 0);
             layout.Controls.Add(mGrid, 0, 1);
             layout.Controls.Add(mEditPanel, 0, 2);
-            layout.Controls.Add(CreateSensorPanel(), 0, 3);
+            layout.Controls.Add(CreateInfoPanel(), 0, 3);
             layout.Controls.Add(mChart, 0, 4);
 
             var status = new StatusStrip { BackColor = PANEL_COLOR };
@@ -230,17 +238,28 @@ namespace HeatingAdmin
             return header;
         }
 
-        private Control CreateSensorPanel()
+        private static Label CreateInfoLabel()
+        {
+            return new Label { Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
+        }
+
+        private Control CreateInfoPanel()
         {
             var panel = new TableLayoutPanel
             {
-                Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, RowCount = 1,
+                Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3, RowCount = 2,
                 BackColor = PANEL_COLOR, Margin = new Padding(0), Padding = new Padding(4, 0, 4, 6)
             };
             panel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            panel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            panel.Controls.Add(mCheckSensor, 0, 0);
-            panel.Controls.Add(mSensorLabel, 1, 0);
+            mEditSchedule.Dock = DockStyle.Fill;   // both buttons equally wide
+            panel.Controls.Add(mEditSchedule, 0, 0);
+            panel.Controls.Add(mScheduleEnabled, 1, 0);
+            panel.Controls.Add(mScheduleLabel, 2, 0);
+            panel.Controls.Add(mCheckSensor, 0, 1);
+            panel.Controls.Add(mSensorLabel, 1, 1);
+            panel.SetColumnSpan(mSensorLabel, 2);
             return panel;
         }
 
@@ -320,6 +339,8 @@ namespace HeatingAdmin
         private void UpdateButtons()
         {
             mEditPanel.Enabled = mConnected && mEditedRoom != null;
+            mEditSchedule.Enabled = mEditPanel.Enabled && mEditedRoom.Schedule != null;
+            mScheduleEnabled.Enabled = mEditPanel.Enabled && mEditedRoom.ScheduleEnabled != null;
         }
 
         private void RefreshRows()
@@ -332,13 +353,14 @@ namespace HeatingAdmin
                 SetCell(row, 1, FormatTemperature(room.Temperature, "0.00"));
                 SetCell(row, 2, FormatAge(room.AgeSeconds));
                 SetCell(row, 3, FormatTemperature(room.SetTemperature, "0.0"));
-                SetCell(row, 4, !mConnected ? "Unknown" : room.HeaterOn ? "On" : "Off");
-                SetCell(row, 5, FormatControl(room));
-                SetCell(row, 6, room.HeaterOutput.HasValue ? room.HeaterOutput.ToString() : NO_OUTPUT);
-                SetCell(row, 7, room.RoomId);
+                SetCell(row, 4, FormatScheduleState(room));
+                SetCell(row, 5, !mConnected ? "Unknown" : room.HeaterOn ? "On" : "Off");
+                SetCell(row, 6, FormatControl(room));
+                SetCell(row, 7, room.HeaterOutput.HasValue ? room.HeaterOutput.ToString() : NO_OUTPUT);
+                SetCell(row, 8, room.RoomId);
                 // The same colors for a selected row, otherwise the selection hides the state
                 SetColors(row.Cells[2].Style, stale ? STALE_COLOR : Color.Empty, Color.Empty);
-                SetColors(row.Cells[4].Style, Color.Empty, mConnected && room.HeaterOn ? HEATER_COLOR : Color.Empty);
+                SetColors(row.Cells[5].Style, Color.Empty, mConnected && room.HeaterOn ? HEATER_COLOR : Color.Empty);
                 SetColors(row.DefaultCellStyle, mConnected ? Color.Empty : SystemColors.GrayText, Color.Empty);
             }
         }
@@ -367,6 +389,23 @@ namespace HeatingAdmin
             return room.Learning == false && room.HeaterOutput.HasValue ? "PID active" : "";
         }
 
+        private static string FormatScheduleState(Room room)
+        {
+            if (room.Schedule == null) return "";
+            return room.ScheduleEnabled == false ? "Off" : room.Schedule.Count == 0 ? "None" : "On";
+        }
+
+        private static string FormatSchedule(Room room)
+        {
+            if (room == null) return "";
+            if (room.Schedule == null) return "Not supported by this version of the server";
+            string text = room.Schedule.Count == 0 ? "No schedule" : string.Join("   •   ", room.Schedule.Select(
+                entry => (entry.DaysText + "  " + entry.TimeText).Trim() + "  " + entry.Temperature.ToString("0.0") + " °C"));
+            // Switched off is not the same as no heating
+            return room.ScheduleEnabled != false ? text
+                 : "Off, the heater still keeps " + FormatTemperature(room.SetTemperature, "0.0") + "   (" + text + ")";
+        }
+
         private static string FormatAge(double? seconds)
         {
             if (!seconds.HasValue) return "Never";
@@ -388,6 +427,8 @@ namespace HeatingAdmin
 
             mEditedRoom = room;
             UpdateButtons();
+            mScheduleLabel.Text = FormatSchedule(room);
+            mScheduleEnabled.Checked = room != null && room.Schedule != null && room.ScheduleEnabled != false;
             if (!sameRoom)
             {
                 mSensorLabel.Text = "";
@@ -436,6 +477,29 @@ namespace HeatingAdmin
         {
             if (mEditedRoom == null) return;
             ShowSendResult(mClient.SendSetTemperature(mEditedRoom.RoomId, mSetTemperature.Value));
+        }
+
+        // The check box follows the answer of the server
+        private void SwitchSchedule()
+        {
+            if (mEditedRoom == null || mEditedRoom.ScheduleEnabled == null) return;
+            ShowSendResult(mClient.SendSetScheduleEnabled(mEditedRoom.RoomId, !mEditedRoom.ScheduleEnabled.Value));
+        }
+
+        private void EditSchedule()
+        {
+            if (mEditedRoom == null || mEditedRoom.Schedule == null) return;
+            string roomId = mEditedRoom.RoomId;   // another room can be selected when this one disappears
+            bool withDays = mEditedRoom.ScheduleEnabled != null;
+            Func<List<ScheduleEntry>, bool> save = schedule =>
+            {
+                mMessageLabel.Text = "";   // before sending, otherwise it can hide the answer
+                return mClient.SendSetSchedule(roomId, schedule, withDays);
+            };
+            using (var form = new ScheduleForm(mEditedRoom.DisplayName, mEditedRoom.Schedule, withDays, save))
+            {
+                form.ShowDialog(this);
+            }
         }
 
         // Asks the sensor directly, so this also works without the server

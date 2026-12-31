@@ -76,6 +76,25 @@ namespace HeatingAdmin
             return Send(message);
         }
 
+        /// <summary>Replaces the complete schedule of the room</summary>
+        public bool SendSetSchedule(string roomId, IEnumerable<ScheduleEntry> schedule, bool withDays)
+        {
+            return Send(new Dictionary<string, object>
+            {
+                { "type", "setSchedule" }, { "roomId", roomId },
+                { "schedule", schedule.Select(entry => entry.ToJson(withDays)).ToList() }
+            });
+        }
+
+        /// <summary>The server keeps the schedule and the set temperature when it is switched off</summary>
+        public bool SendSetScheduleEnabled(string roomId, bool enabled)
+        {
+            return Send(new Dictionary<string, object>
+            {
+                { "type", "setScheduleEnabled" }, { "roomId", roomId }, { "enabled", enabled }
+            });
+        }
+
         /// <returns>The id that comes back in HistoryReceived</returns>
         public int RequestHistory(string roomId, int minutes)
         {
