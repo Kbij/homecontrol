@@ -163,9 +163,9 @@ TEST(Client, TimeOuts)
 
 	//EXPECT_FALSE(client->connected());
 
-	//Connecting timeout is 1000 ms
+	//Connecting timeout is 5000 ms
 	EXPECT_FALSE(client->isInactive(100)); // Inactive after 100 ms ?
-	EXPECT_FALSE(client->isInactive(800)); // Inactive after additional 800 ms ?
+	EXPECT_FALSE(client->isInactive(4800)); // Inactive after additional 4800 ms ?
 	EXPECT_TRUE(client->isInactive(150)); // Inactive after additional 150 ms ?
 
 	std::string clientNameString = "Client1";

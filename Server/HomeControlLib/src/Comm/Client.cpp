@@ -21,7 +21,9 @@ const int OBJ_KEEPALIVE = 0;
 const int OBJ_HCNAME = 1;
 const int OBJ_SERVERNAME = 2;
 
-const int CONNECTING_TIMEOUT_MS = 1000;
+// Checked once per maintenance round (every 2 seconds, each counting as 2000 ms): a client that
+// has not sent its name is reaped on the third round, so it always gets at least 4 seconds.
+const int CONNECTING_TIMEOUT_MS = 5000;
 // Clients send a keepalive every 30s (see the Android/legacy client's
 // KEEPALIVE_INTERVAL_SECONDS). A half-open connection (e.g. the phone's
 // network interface disappears without a clean FIN/RST - wifi/mobile
