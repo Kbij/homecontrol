@@ -30,7 +30,7 @@ ClientSocket::ClientSocket(boost::asio::io_service& ioService):
 	mSocket(ioService),
 	mSocketBuffer(),
 	mReceiveBuffer(),
-	mSendBuffer(),
+	mSendQueue(),
 	mSocketListener(nullptr),
 	mName(),
 	mLocalPort(),
@@ -42,7 +42,8 @@ ClientSocket::~ClientSocket()
 {
 	if (mSocket.is_open())
 	{
-		mSocket.close();
+		boost::system::error_code error;
+		mSocket.close(error);
 		VLOG(5) << "[" << mName << ", " << mLocalPort << "] Socket destroyed";
 	}
 }
@@ -74,9 +75,11 @@ void ClientSocket::start()
 
 void ClientSocket::close()
 {
+	std::lock_guard<std::mutex> lg(mDataMutex);
 	if (mSocket.is_open())
 	{
-		mSocket.close();
+		boost::system::error_code error;
+		mSocket.close(error);
 	}
 }
 
@@ -99,20 +102,32 @@ void ClientSocket::sendFrame(uint8_t objectId, const std::vector<uint8_t>& frame
 	if (mSocket.is_open())
 	{
 		VLOG(5) << "[" << mName << ", " << mLocalPort << "] Send frame, length: " << frame.size() << ",objectId: " << (int) objectId;
-		mSendBuffer.clear();
-		mSendBuffer.insert(mSendBuffer.end(), HC_HEADER.begin(), HC_HEADER.end());
+		std::vector<uint8_t> packet;
+		packet.insert(packet.end(), HC_HEADER.begin(), HC_HEADER.end());
         int length = frame.size();
         uint8_t msb = (uint8_t)(length / 256);
 		uint8_t lsb = length - (msb * 256);
 
-		mSendBuffer.push_back(msb);
-		mSendBuffer.push_back(lsb);
-		mSendBuffer.push_back(objectId);
-		mSendBuffer.insert(mSendBuffer.end(), frame.begin(), frame.end());
-		boost::system::error_code error;
-		mSocket.async_send(boost::asio::buffer(mSendBuffer.data(), mSendBuffer.size()), boost::bind(&ClientSocket::handleWrite, shared_from_this(),
-				 	 	 	 	 	 	 	 	 	 	 	 boost::asio::placeholders::error, boost::asio::placeholders::bytes_transferred));
+		packet.push_back(msb);
+		packet.push_back(lsb);
+		packet.push_back(objectId);
+		packet.insert(packet.end(), frame.begin(), frame.end());
+
+		bool writeInProgress = !mSendQueue.empty();
+		mSendQueue.push_back(std::move(packet));
+		if (!writeInProgress)
+		{
+			startWrite();
+		}
 	}
+}
+
+// Caller must hold mDataMutex
+void ClientSocket::startWrite()
+{
+	// async_write: only completes when the whole frame is sent, and only one may run at a time
+	boost::asio::async_write(mSocket, boost::asio::buffer(mSendQueue.front()), boost::bind(&ClientSocket::handleWrite, shared_from_this(),
+							 boost::asio::placeholders::error, boost::asio::placeholders::bytes_transferred));
 }
 
 void ClientSocket::handleRead(const boost::system::error_code& error, size_t bytesTransferred)
@@ -151,7 +166,20 @@ void ClientSocket::handleRead(const boost::system::error_code& error, size_t byt
 
 void ClientSocket::handleWrite(const boost::system::error_code& error, std::size_t bytesTransferred)
 {
+	std::lock_guard<std::mutex> lg(mDataMutex);
+	if (error)
+	{
+		VLOG(1) << "[" << mName << ", " << mLocalPort << "] Socket write error: " << error.message();
+		mSendQueue.clear();
+		return;
+	}
+
 	VLOG(5) << "Packet written";
+	mSendQueue.pop_front();
+	if (!mSendQueue.empty())
+	{
+		startWrite();
+	}
 }
 
 std::vector<ReceivedFrame> ClientSocket::processBuffer()
@@ -180,12 +208,19 @@ std::vector<ReceivedFrame> ClientSocket::processBuffer()
 			return result;
 		}
 		auto startPosition = itStartPosition - mReceiveBuffer.begin();
+		// Everything is measured from the header: there can be garbage in front of it
+		size_t availableLength = mReceiveBuffer.end() - itStartPosition;
+		if (availableLength < (size_t) HEADER_TOTAL_LENGTH)
+		{
+			VLOG(5) << "[" << mName << ", " << mLocalPort << "] Header not complete yet, available: " << availableLength;
+			return result;
+		}
 		// We found a full HCB header; we can start processing it
 		int dataLength = mReceiveBuffer[startPosition + HEADER_DATA_LENGTH_POSITION] * 256 +
 						 mReceiveBuffer[startPosition + HEADER_DATA_LENGTH_POSITION + 1];
-		uint8_t objectId = mReceiveBuffer[HEADER_OBJECTID_POSITION];
+		uint8_t objectId = mReceiveBuffer[startPosition + HEADER_OBJECTID_POSITION];
 
-		if (mReceiveBuffer.size() < (size_t) dataLength + HEADER_TOTAL_LENGTH)
+		if (availableLength < (size_t) dataLength + HEADER_TOTAL_LENGTH)
 		{ // Not all data received
 			VLOG(5) << "[" << mName << ", " << mLocalPort << "] Not all data received, buffer size: " << mReceiveBuffer.size() << ", data length: " << dataLength;
 			return result;

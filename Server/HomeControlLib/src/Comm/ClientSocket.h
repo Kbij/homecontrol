@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <string>
 #include <vector>
+#include <deque>
 #include <stdint.h>
 #include <mutex>
 #include <memory>
@@ -47,12 +48,14 @@ private:
 	boost::asio::ip::tcp::tcp::socket mSocket;
 	boost::array<char, 1024> mSocketBuffer;
 	std::vector<uint8_t> mReceiveBuffer;
-	std::vector<uint8_t> mSendBuffer;
+	// Frames waiting to be written; the front one is owned by the running async_write
+	std::deque<std::vector<uint8_t>> mSendQueue;
 	SocketListenerIf* mSocketListener;
 	std::string mName;
 	unsigned short mLocalPort;
 	std::mutex mDataMutex;
 	void handleRead(const boost::system::error_code& error, size_t bytesTransferred);
+	void startWrite();
 	void handleWrite(const boost::system::error_code& error, std::size_t bytesTransferred);
 	std::vector<ReceivedFrame> processBuffer();
 };
