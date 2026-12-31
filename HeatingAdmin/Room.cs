@@ -23,6 +23,7 @@ namespace HeatingAdmin
             SetTemperature = ToDouble(Get(json, "setTemperature"));
             HeaterOn = Get(json, "heaterOn") as bool? ?? false;
             HeaterOutput = (int?)ToDouble(Get(json, "heaterOutput"));
+            Learning = Get(json, "learning") as bool?;
         }
 
         public string RoomId { get; private set; }
@@ -34,6 +35,8 @@ namespace HeatingAdmin
         public bool HeaterOn { get; private set; }
         /// <summary>null when the room doesn't control a relay</summary>
         public int? HeaterOutput { get; private set; }
+        /// <summary>True while the PID controller measures how the room reacts. null when unknown</summary>
+        public bool? Learning { get; private set; }
 
         public string DisplayName
         {

@@ -136,7 +136,7 @@ namespace HeatingAdmin
             mGrid.ColumnHeadersDefaultCellStyle.SelectionBackColor = COLUMN_HEADER_COLOR;
             mGrid.ColumnHeadersDefaultCellStyle.ForeColor = HEADER_COLOR;
             mGrid.ColumnHeadersDefaultCellStyle.Padding = new Padding(4, 5, 4, 5);
-            foreach (string header in new[] { "Room", "Temperature", "Measured", "Set to", "Heater", "Relay", "Room id" })
+            foreach (string header in new[] { "Room", "Temperature", "Measured", "Set to", "Heater", "Control", "Relay", "Room id" })
             {
                 int column = mGrid.Columns.Add(header, header);
                 mGrid.Columns[column].SortMode = DataGridViewColumnSortMode.NotSortable;
@@ -307,8 +307,9 @@ namespace HeatingAdmin
                 SetCell(row, 2, FormatAge(room.AgeSeconds));
                 SetCell(row, 3, FormatTemperature(room.SetTemperature, "0.0"));
                 SetCell(row, 4, !mConnected ? "Unknown" : room.HeaterOn ? "On" : "Off");
-                SetCell(row, 5, room.HeaterOutput.HasValue ? room.HeaterOutput.ToString() : NO_OUTPUT);
-                SetCell(row, 6, room.RoomId);
+                SetCell(row, 5, FormatControl(room));
+                SetCell(row, 6, room.HeaterOutput.HasValue ? room.HeaterOutput.ToString() : NO_OUTPUT);
+                SetCell(row, 7, room.RoomId);
                 // The same colors for a selected row, otherwise the selection hides the state
                 SetColors(row.Cells[2].Style, stale ? STALE_COLOR : Color.Empty, Color.Empty);
                 SetColors(row.Cells[4].Style, Color.Empty, mConnected && room.HeaterOn ? HEATER_COLOR : Color.Empty);
@@ -332,6 +333,12 @@ namespace HeatingAdmin
         private static string FormatTemperature(double? temperature, string format)
         {
             return temperature.HasValue ? temperature.Value.ToString(format) + " °C" : "-";
+        }
+
+        private static string FormatControl(Room room)
+        {
+            if (room.Learning == true) return "PID learning";
+            return room.Learning == false && room.HeaterOutput.HasValue ? "PID active" : "";
         }
 
         private static string FormatAge(double? seconds)
