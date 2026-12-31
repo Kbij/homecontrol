@@ -9,6 +9,7 @@
 
 #include "Comm/Server.h"
 #include "Comm/SocketFactory.h"
+#include "Comm/AppLogin.h"
 #include "Comm/HeatingServer.h"
 #include "DAL/HeatingDal.h"
 #include "DAL/HomeControlDal.h"
@@ -41,7 +42,9 @@ DEFINE_string(i2c, "", "I2C bus of the relais board, like /dev/i2c-1. Empty: no 
 DEFINE_string(piddir, "", "Directory for what the thermostats learned. Empty: they learn again after each restart");
 DEFINE_int32(port, 5678, "Port for the Android app");
 DEFINE_int32(heatingport, 5679, "Port for the sensors and the admin tool. No authentication: internal network only");
-// Put the password in a file that only the server can read, and use --flagfile
+DEFINE_int32(appport, 5680, "Port for the heating app, with login. For the LAN or a VPN, not for the internet");
+DEFINE_string(apppassword, "", "Password of the heating app, at least 12 characters. Empty: the app port stays closed");
+// Put the passwords in a file that only the server can read, and use --flagfile
 DEFINE_string(dbserver, "192.168.10.20", "Database server");
 DEFINE_int32(dbport, 3306, "Port of the database server");
 DEFINE_string(dbname, "HC_HEATING", "Database");
@@ -240,6 +243,21 @@ int main (int argc, char* argv[])
 			LogicNs::AdminController adminController(&dal, &server);
 			LogicNs::CommRouter commRouter(&server, &heatingController);
 			CommNs::HeatingServer heatingServer(&heatingController, FLAGS_heatingport);
+			std::unique_ptr<CommNs::HeatingServer> appServer;
+			if (FLAGS_apppassword.size() >= CommNs::APP_MIN_PASSWORD_LENGTH)
+			{
+				// The heating also works without the app
+				try
+				{
+					appServer.reset(new CommNs::HeatingServer(&heatingController, FLAGS_appport, 90, FLAGS_apppassword));
+				}
+				catch (const std::exception& ex)
+				{
+					LOG(ERROR) << "App port " << FLAGS_appport << " not available: " << ex.what();
+				}
+			}
+			else if (FLAGS_apppassword.empty()) LOG(INFO) << "No apppassword: the app port stays closed";
+			else LOG(ERROR) << "apppassword needs at least " << CommNs::APP_MIN_PASSWORD_LENGTH << " characters: the app port stays closed";
 
 			// Wait until application stopped by a signal handler
 			std::unique_lock<std::mutex> lk(exitMutex);

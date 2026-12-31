@@ -52,7 +52,7 @@ DbRows HeatingDal::query(const std::string& statement)
 HeatingConfig HeatingDal::loadConfig()
 {
 	HeatingConfig config;
-	for (const auto& row: query("SELECT RoomId, Name, HeaterOutput, SetTemperature FROM Room ORDER BY idRoom"))
+	for (const auto& row: query("SELECT RoomId, Name, HeaterOutput, SetTemperature, ScheduleEnabled FROM Room ORDER BY idRoom"))
 	{
 		HeatingRoom room;
 		room.RoomId = row[0].str();
@@ -60,7 +60,16 @@ HeatingConfig HeatingDal::loadConfig()
 		room.Name = row[1].str();
 		room.HeaterOutput = row[2].isNull() ? NO_HEATER_OUTPUT : (int) row[2];
 		room.SetTemperature = row[3];
+		room.ScheduleEnabled = (int) row[4] != 0;
 		config.Rooms.push_back(room);
+	}
+	for (const auto& row: query("SELECT Room.RoomId, RoomSchedule.minute, RoomSchedule.setTemperature, RoomSchedule.days "
+								"FROM RoomSchedule INNER JOIN Room ON Room.idRoom = RoomSchedule.idRoom ORDER BY RoomSchedule.minute, RoomSchedule.days"))
+	{
+		for (auto& room: config.Rooms)
+		{
+			if (room.RoomId == row[0].str()) room.Schedule.push_back(SchedulePoint(row[1], row[2], row[3]));
+		}
 	}
 	for (const auto& row: query("SELECT TemperatureSensor.sensorAddress, Room.RoomId, TemperatureSensor.calibration "
 								"FROM TemperatureSensor INNER JOIN Room ON Room.idRoom = TemperatureSensor.idRoom"))
@@ -87,6 +96,24 @@ void HeatingDal::saveRoom(const HeatingRoom& room)
 void HeatingDal::saveSetTemperature(const std::string& roomId, double setTemperature)
 {
 	query("UPDATE Room SET SetTemperature = " + number(setTemperature) + " WHERE RoomId = " + quoteSql(roomId));
+}
+
+void HeatingDal::saveSchedule(const std::string& roomId, const std::vector<SchedulePoint>& schedule)
+{
+	// An error closes the connection, which also rolls back
+	query("START TRANSACTION");
+	query("DELETE RoomSchedule FROM RoomSchedule INNER JOIN Room ON Room.idRoom = RoomSchedule.idRoom WHERE Room.RoomId = " + quoteSql(roomId));
+	for (const auto& point: schedule)
+	{
+		query("INSERT INTO RoomSchedule (idRoom, minute, setTemperature, days) SELECT idRoom, " + std::to_string(point.Minute) +
+			  ", " + number(point.SetTemperature) + ", " + std::to_string(point.Days) + " FROM Room WHERE RoomId = " + quoteSql(roomId));
+	}
+	query("COMMIT");
+}
+
+void HeatingDal::saveScheduleEnabled(const std::string& roomId, bool enabled)
+{
+	query("UPDATE Room SET ScheduleEnabled = " + std::string(enabled ? "1" : "0") + " WHERE RoomId = " + quoteSql(roomId));
 }
 
 void HeatingDal::writeTemperature(const std::string& sensorId, double temperature, double setTemperature, bool heaterOn, time_t timestamp)

@@ -1,6 +1,8 @@
 -- Database of the heating server (kiosk.lan). Separate from HC_DB, which belongs to the GPS server.
 -- Safe to run again: it never drops or changes an existing table.
 -- A database made before Temperature.setTemperature existed also needs HC_HEATING_state.sql, once.
+-- A database made before Room.ScheduleEnabled existed: run this again when RoomSchedule is missing, and always
+-- HC_HEATING_schedule_days.sql, once. Do it before the new server starts: that server needs them.
 -- Temperature.date and RoomHeaterState.date are in UTC.
 
 CREATE DATABASE IF NOT EXISTS HC_HEATING DEFAULT CHARACTER SET utf8mb4;
@@ -12,10 +14,25 @@ CREATE TABLE IF NOT EXISTS HC_HEATING.Room (
   RoomId varchar(45) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   HeaterOutput tinyint unsigned DEFAULT NULL,
   SetTemperature decimal(4,1) NOT NULL DEFAULT 16.0,
+  ScheduleEnabled tinyint(1) NOT NULL DEFAULT 1,
   PRIMARY KEY (idRoom),
   UNIQUE KEY RoomId_UNIQUE (RoomId),
   CONSTRAINT Room_HeaterOutput CHECK (HeaterOutput BETWEEN 0 AND 7),
   CONSTRAINT Room_SetTemperature CHECK (SetTemperature BETWEEN 10 AND 26)
+);
+
+-- The set temperature for each time of the week. minute: of the day, local time of the server.
+-- days: bits, 1 is Monday, 64 is Sunday
+CREATE TABLE IF NOT EXISTS HC_HEATING.RoomSchedule (
+  idRoom int NOT NULL,
+  minute smallint unsigned NOT NULL,
+  setTemperature decimal(4,1) NOT NULL,
+  days tinyint unsigned NOT NULL DEFAULT 127,
+  PRIMARY KEY (idRoom, minute, days),
+  CONSTRAINT RoomSchedule_Room FOREIGN KEY (idRoom) REFERENCES Room (idRoom),
+  CONSTRAINT RoomSchedule_minute CHECK (minute < 1440),
+  CONSTRAINT RoomSchedule_days CHECK (days BETWEEN 1 AND 127),
+  CONSTRAINT RoomSchedule_setTemperature CHECK (setTemperature BETWEEN 10 AND 26)
 );
 
 -- sensorAddress: MAC address of the ESP32, 12 uppercase hex digits

@@ -17,7 +17,7 @@ public:
 
 	void addRoom(const std::string& id, int output, double setTemperature)
 	{
-		mConfig.Rooms.push_back({id, false, "", output, setTemperature});
+		mConfig.Rooms.push_back({id, false, "", output, setTemperature, {}, true});
 		mConfig.Sensors.push_back({id, id, 0});
 	}
 	DalNs::HeatingConfig loadConfig() { check(); return mConfig; }
@@ -32,6 +32,16 @@ public:
 		check();
 		for (auto& r: mConfig.Rooms) if (r.RoomId == roomId) r.SetTemperature = value;
 		++mSaved;
+	}
+	void saveSchedule(const std::string& roomId, const std::vector<DalNs::SchedulePoint>& schedule)
+	{
+		check();
+		for (auto& r: mConfig.Rooms) if (r.RoomId == roomId) r.Schedule = schedule;
+	}
+	void saveScheduleEnabled(const std::string& roomId, bool enabled)
+	{
+		check();
+		for (auto& r: mConfig.Rooms) if (r.RoomId == roomId) r.ScheduleEnabled = enabled;
 	}
 	void writeTemperature(const std::string&, double temperature, double setTemperature, bool heaterOn, time_t)
 	{
