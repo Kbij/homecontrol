@@ -14,6 +14,18 @@ namespace DalNs {
 
 const int NO_HEATER_OUTPUT = -1;
 
+const int ALL_DAYS = 0x7F;
+
+struct SchedulePoint
+{
+	SchedulePoint(int minute, double setTemperature, int days = ALL_DAYS):
+		Minute(minute), SetTemperature(setTemperature), Days(days) {};
+
+	int Minute; // Of the day, local time: 0..1439
+	double SetTemperature;
+	int Days; // Bit 0 is Monday, bit 6 is Sunday
+};
+
 struct HeatingRoom
 {
 	std::string RoomId;
@@ -21,6 +33,8 @@ struct HeatingRoom
 	std::string Name;
 	int HeaterOutput; // 0..7, or NO_HEATER_OUTPUT
 	double SetTemperature;
+	std::vector<SchedulePoint> Schedule; // Sorted by time
+	bool ScheduleEnabled;
 };
 
 struct HeatingSensor
@@ -57,6 +71,9 @@ public:
 	// Name and heater output
 	virtual void saveRoom(const HeatingRoom& room) = 0;
 	virtual void saveSetTemperature(const std::string& roomId, double setTemperature) = 0;
+	// Replaces the complete schedule
+	virtual void saveSchedule(const std::string& roomId, const std::vector<SchedulePoint>& schedule) = 0;
+	virtual void saveScheduleEnabled(const std::string& roomId, bool enabled) = 0;
 	// With the state of the room after this measurement
 	virtual void writeTemperature(const std::string& sensorId, double temperature, double setTemperature, bool heaterOn,
 								  time_t timestamp) = 0;

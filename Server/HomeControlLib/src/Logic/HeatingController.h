@@ -33,6 +33,7 @@ class PidGainStorageIf;
 const int RELAIS_TIMEOUT_SECONDS = 120;
 const double MIN_SET_TEMPERATURE = 10.0;
 const double MAX_SET_TEMPERATURE = 26.0;
+const int MINUTES_PER_DAY = 24 * 60;
 
 struct RoomState
 {
@@ -46,6 +47,8 @@ struct RoomState
 	bool HeaterOn;
 	int HeaterOutput; // DalNs::NO_HEATER_OUTPUT when there is no relais
 	bool Learning; // The thermostat is still measuring how the room responds
+	std::vector<DalNs::SchedulePoint> Schedule; // Sorted by time
+	bool ScheduleEnabled;
 };
 
 struct MeasurementResult
@@ -78,6 +81,8 @@ class HeatingController
 public:
 	typedef std::chrono::steady_clock::time_point TimePoint;
 	typedef std::function<TimePoint()> Clock;
+	// Minutes since 1970 on a clock on the wall, so in local time
+	typedef std::function<int64_t()> LocalClock;
 	// Empty text when it succeeded
 	typedef std::function<void(const std::string& error)> ResultCallback;
 	typedef std::function<void(const std::vector<DalNs::TemperaturePoint>&)> HistoryCallback;
@@ -85,7 +90,7 @@ public:
 	// heater can be a nullptr (no relais board) and must not block
 	// gainStorage can be a nullptr: every restart then learns again
 	HeatingController(DalNs::HeatingDalIf* dal, HeaterListenerIf* heater, Clock clock = &std::chrono::steady_clock::now,
-					  PidGainStorageIf* gainStorage = nullptr);
+					  PidGainStorageIf* gainStorage = nullptr, LocalClock localClock = &HeatingController::localMinutes);
 	~HeatingController();
 
 	void registerListener(HeatingListenerIf* listener);
@@ -100,10 +105,16 @@ public:
 
 	// The callbacks run on the database thread
 	void setRoom(const RoomChange& change, ResultCallback callback);
+	// Replaces the complete schedule. Refused completely when something is invalid.
+	void setSchedule(const std::string& roomId, const std::vector<DalNs::SchedulePoint>& schedule, ResultCallback callback);
+	// Keeps the schedule and the set temperature
+	void setScheduleEnabled(const std::string& roomId, bool enabled, ResultCallback callback);
 	void history(const std::string& roomId, int minutes, int maxPoints, HistoryCallback callback);
 
 	// Handles rooms without recent measurement; called every second
 	void checkTimeouts();
+	// Changes the set temperatures at the times in the schedules; called every second
+	void checkSchedules();
 	// Waits until the database work that is queued now is done (tests)
 	void flush();
 private:
@@ -122,6 +133,9 @@ private:
 		bool Expired; // The timeout was handled
 		bool HeaterOn;
 		bool SetTemperatureUnsaved;
+		// The part of the schedule that was used last. A manual set temperature is kept until this changes.
+		int64_t ScheduleStart; // LocalClock, -1: none
+		double ScheduleTemperature;
 	};
 	struct Sensor
 	{
@@ -140,6 +154,11 @@ private:
 	void applyConfig(const DalNs::HeatingConfig& config);
 	void saveSetTemperature(const std::string& roomId);
 	std::string applyRoomChange(const RoomChange& change);
+	std::string applyScheduleChange(const std::string& roomId, std::vector<DalNs::SchedulePoint> schedule);
+	std::string applyScheduleEnabled(const std::string& roomId, bool enabled);
+	bool followSchedule(Room& room);
+	void setPoint(Room& room, double value);
+	static int64_t localMinutes();
 	bool isFresh(TimePoint measurement) const;
 	RoomState state(const Room& room) const;
 	std::string changeSetPoint(const std::string& roomId, std::function<double(double)> change);
@@ -150,6 +169,7 @@ private:
 	HeaterListenerIf* mHeater;
 	const Clock mClock;
 	PidGainStorageIf* mGainStorage;
+	const LocalClock mLocalClock;
 
 	std::mutex mMutex;
 	std::map<std::string, std::unique_ptr<Room>> mRooms;

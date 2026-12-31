@@ -19,6 +19,8 @@ public:
 	void addSensor(const std::string& sensorId);
 	void saveRoom(const HeatingRoom& room);
 	void saveSetTemperature(const std::string& roomId, double setTemperature);
+	void saveSchedule(const std::string& roomId, const std::vector<SchedulePoint>& schedule);
+	void saveScheduleEnabled(const std::string& roomId, bool enabled);
 	void writeTemperature(const std::string& sensorId, double temperature, double setTemperature, bool heaterOn, time_t timestamp);
 	void writeHeaterState(const std::string& roomId, bool heaterOn, time_t timestamp);
 	std::vector<TemperaturePoint> history(const std::string& roomId, int minutes, int maxPoints);

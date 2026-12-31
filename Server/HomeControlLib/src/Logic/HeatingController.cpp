@@ -22,6 +22,7 @@ const size_t MAX_SENSORS = 64;
 const size_t MAX_DROPPABLE_JOBS = 10000;
 const int LOAD_RETRY_SECONDS = 5;
 const size_t MAX_NAME_LENGTH = 45;
+const size_t MAX_SCHEDULE_POINTS = 50;
 
 bool isSensorId(const std::string& id)
 {
@@ -52,17 +53,21 @@ HeatingController::Room::Room(const DalNs::HeatingRoom& config, PidGainStorageIf
 	LastMeasurement(),
 	Expired(false),
 	HeaterOn(false),
-	SetTemperatureUnsaved(false)
+	SetTemperatureUnsaved(false),
+	ScheduleStart(-1),
+	ScheduleTemperature(0)
 {
 	Thermostat.registerListener(this);
 	Thermostat.setPointChanged(std::time(nullptr), config.SetTemperature);
 }
 
-HeatingController::HeatingController(DalNs::HeatingDalIf* dal, HeaterListenerIf* heater, Clock clock, PidGainStorageIf* gainStorage):
+HeatingController::HeatingController(DalNs::HeatingDalIf* dal, HeaterListenerIf* heater, Clock clock, PidGainStorageIf* gainStorage,
+									 LocalClock localClock):
 	mDal(dal),
 	mHeater(heater),
 	mClock(clock),
 	mGainStorage(gainStorage),
+	mLocalClock(localClock),
 	mLoaded(false),
 	mStop(false)
 {
@@ -264,11 +269,174 @@ std::string HeatingController::changeSetPoint(const std::string& roomId, std::fu
 		Room& room = *it->second;
 		double value = std::round(change(room.Config.SetTemperature) * 10) / 10;
 		value = std::min(std::max(value, MIN_SET_TEMPERATURE), MAX_SET_TEMPERATURE);
-		// The heater reacts on the next measurement
-		room.Config.SetTemperature = value;
-		room.Thermostat.setPointChanged(std::time(nullptr), value);
-		LOG(INFO) << "Room: " << roomId << ", set temperature: " << value;
-		addJob([this, roomId]{ saveSetTemperature(roomId); });
+		setPoint(room, value);
+		changed = state(room);
+	}
+	notify({changed});
+	return "";
+}
+
+// The heater reacts on the next measurement
+void HeatingController::setPoint(Room& room, double value)
+{
+	const std::string roomId = room.Config.RoomId;
+	room.Config.SetTemperature = value;
+	room.Thermostat.setPointChanged(std::time(nullptr), value);
+	LOG(INFO) << "Room: " << roomId << ", set temperature: " << value;
+	addJob([this, roomId]{ saveSetTemperature(roomId); });
+}
+
+int64_t HeatingController::localMinutes()
+{
+	const time_t now = std::time(nullptr);
+	std::tm local = std::tm();
+	localtime_r(&now, &local);
+	return timegm(&local) / 60;
+}
+
+void HeatingController::checkSchedules()
+{
+	std::vector<RoomState> changed;
+	{
+		std::lock_guard<std::mutex> lock(mMutex);
+		for (auto& item: mRooms)
+		{
+			if (followSchedule(*item.second)) changed.push_back(state(*item.second));
+		}
+	}
+	if (!changed.empty()) notify(changed);
+}
+
+// Returns true when the set temperature changed
+bool HeatingController::followSchedule(Room& room)
+{
+	const std::vector<DalNs::SchedulePoint>& schedule = room.Config.Schedule;
+	if (schedule.empty() || !room.Config.ScheduleEnabled)
+	{
+		room.ScheduleStart = -1;
+		return false;
+	}
+
+	// The last time that passed can be up to a week ago
+	const int64_t now = mLocalClock();
+	const int64_t today = now / MINUTES_PER_DAY;
+	int64_t start = -1;
+	double value = 0;
+	for (int64_t day = today - 7; day <= today; ++day)
+	{
+		const int weekday = (day + 3) % 7; // 1 January 1970 was a Thursday, 0 is Monday
+		for (const auto& point: schedule)
+		{
+			const int64_t time = day * MINUTES_PER_DAY + point.Minute;
+			if ((point.Days & (1 << weekday)) == 0 || time > now) continue;
+			start = time;
+			value = point.SetTemperature;
+		}
+	}
+	if (start == room.ScheduleStart && value == room.ScheduleTemperature) return false;
+
+	room.ScheduleStart = start;
+	room.ScheduleTemperature = value;
+	if (value == room.Config.SetTemperature) return false;
+	LOG(INFO) << "Room: " << room.Config.RoomId << ", next part of the schedule";
+	setPoint(room, value);
+	return true;
+}
+
+void HeatingController::setSchedule(const std::string& roomId, const std::vector<DalNs::SchedulePoint>& schedule, ResultCallback callback)
+{
+	addJob([this, roomId, schedule, callback]
+	{
+		std::string error;
+		try
+		{
+			error = applyScheduleChange(roomId, schedule);
+		}
+		catch (const std::exception& ex)
+		{
+			LOG(ERROR) << "Unable to save schedule: " << ex.what();
+			error = "Database error";
+		}
+		callback(error);
+	});
+}
+
+// On the database thread, so two changes never run at the same time
+std::string HeatingController::applyScheduleChange(const std::string& roomId, std::vector<DalNs::SchedulePoint> schedule)
+{
+	{
+		std::lock_guard<std::mutex> lock(mMutex);
+		if (mRooms.count(roomId) == 0) return "Unknown room";
+	}
+	if (schedule.size() > MAX_SCHEDULE_POINTS) return "Too many times in the schedule";
+	std::map<int, int> usedDays; // For each minute
+	for (auto& point: schedule)
+	{
+		if (point.Minute < 0 || point.Minute >= MINUTES_PER_DAY) return "Invalid time in the schedule";
+		if (point.Days <= 0 || point.Days > DalNs::ALL_DAYS) return "Invalid days in the schedule";
+		if (usedDays[point.Minute] & point.Days) return "The same time occurs twice on one day in the schedule";
+		usedDays[point.Minute] |= point.Days;
+		// Written so that NaN is refused too
+		if (!(point.SetTemperature >= MIN_SET_TEMPERATURE && point.SetTemperature <= MAX_SET_TEMPERATURE))
+		{
+			return "Invalid temperature in the schedule";
+		}
+		point.SetTemperature = std::round(point.SetTemperature * 10) / 10;
+	}
+	std::sort(schedule.begin(), schedule.end(), [](const DalNs::SchedulePoint& a, const DalNs::SchedulePoint& b)
+	{
+		return a.Minute != b.Minute ? a.Minute < b.Minute : a.Days < b.Days;
+	});
+
+	mDal->saveSchedule(roomId, schedule);
+
+	RoomState changed;
+	{
+		std::lock_guard<std::mutex> lock(mMutex);
+		Room& room = *mRooms.at(roomId);
+		room.Config.Schedule = schedule;
+		LOG(INFO) << "Room: " << roomId << ", new schedule, times: " << schedule.size();
+		followSchedule(room);
+		changed = state(room);
+	}
+	notify({changed});
+	return "";
+}
+
+void HeatingController::setScheduleEnabled(const std::string& roomId, bool enabled, ResultCallback callback)
+{
+	addJob([this, roomId, enabled, callback]
+	{
+		std::string error;
+		try
+		{
+			error = applyScheduleEnabled(roomId, enabled);
+		}
+		catch (const std::exception& ex)
+		{
+			LOG(ERROR) << "Unable to save schedule: " << ex.what();
+			error = "Database error";
+		}
+		callback(error);
+	});
+}
+
+std::string HeatingController::applyScheduleEnabled(const std::string& roomId, bool enabled)
+{
+	{
+		std::lock_guard<std::mutex> lock(mMutex);
+		if (mRooms.count(roomId) == 0) return "Unknown room";
+	}
+
+	mDal->saveScheduleEnabled(roomId, enabled);
+
+	RoomState changed;
+	{
+		std::lock_guard<std::mutex> lock(mMutex);
+		Room& room = *mRooms.at(roomId);
+		room.Config.ScheduleEnabled = enabled;
+		LOG(INFO) << "Room: " << roomId << ", schedule " << (enabled ? "enabled" : "disabled");
+		followSchedule(room);
 		changed = state(room);
 	}
 	notify({changed});
@@ -403,6 +571,8 @@ RoomState HeatingController::state(const Room& room) const
 	result.HeaterOn = room.HeaterOn;
 	result.HeaterOutput = room.Config.HeaterOutput;
 	result.Learning = room.Config.HeaterOutput != DalNs::NO_HEATER_OUTPUT && room.Thermostat.inAutoTune();
+	result.Schedule = room.Config.Schedule;
+	result.ScheduleEnabled = room.Config.ScheduleEnabled;
 	return result;
 }
 
@@ -515,6 +685,7 @@ void HeatingController::timerThread()
 	{
 		lock.unlock();
 		checkTimeouts();
+		checkSchedules();
 		if (++seconds % 10 == 0)
 		{
 			std::lock_guard<std::mutex> roomLock(mMutex);

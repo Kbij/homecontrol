@@ -3,6 +3,11 @@
 --port=5678
 # Sensors and admin tool. No authentication: internal network only.
 --heatingport=5679
+# Heating app, for the LAN or a VPN. At least 12 characters; without password this port stays closed.
+--appport=5680
+--apppassword=
+# An older version (publish --rollback) does not know these options
+--undefok=piddir,appport,apppassword
 --dbserver=192.168.10.20
 --dbport=3306
 --dbname=HC_HEATING
