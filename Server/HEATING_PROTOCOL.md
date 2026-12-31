@@ -41,7 +41,7 @@ A new sensor automatically gets its own room, without name and without relais.
 
     {"type":"rooms","rooms":[{"roomId":"1CDBD4F06A2C","name":"Living","temperature":20.56,"ageSeconds":12,
       "setTemperature":20.5,"heaterOn":true,"heaterOutput":0}]}
-    {"type":"history","requestId":1,"roomId":"...","points":[{"t":1798708800,"v":20.56}]}
+    {"type":"history","requestId":1,"roomId":"...","points":[{"t":1798708800,"v":20.56,"s":20.5,"h":1}]}
     {"type":"error","message":"Unknown room"}
 
 (Each message is one line; the example is split to make it readable.)
@@ -53,4 +53,9 @@ A new sensor automatically gets its own room, without name and without relais.
 - `setRoom`: a missing `name` or `heaterOutput` stays the same, null clears it. A name has 1 to 45 characters. An
   output (0 to 7) can only belong to one room.
 - `history`: `minutes` is limited to 1 to 44640. At most 500 points, averaged. Empty for an unknown room.
+  - `t`: time, `v`: measured temperature, `s`: set temperature.
+  - `h`: part of the measurements in this point with the heater on, 0 to 1. Up to about 4 hours a point is one
+    measurement, so `h` is 0 or 1; over a longer period it can be 0.4.
+  - `s` and `h` are null for measurements from before the server stored them.
+  - There are no points while a sensor is silent. The heater is off from 120 s after the last measurement.
 - A changed set temperature works from the next measurement on.

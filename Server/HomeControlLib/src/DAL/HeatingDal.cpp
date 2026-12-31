@@ -89,9 +89,10 @@ void HeatingDal::saveSetTemperature(const std::string& roomId, double setTempera
 	query("UPDATE Room SET SetTemperature = " + number(setTemperature) + " WHERE RoomId = " + quoteSql(roomId));
 }
 
-void HeatingDal::writeTemperature(const std::string& sensorId, double temperature, time_t timestamp)
+void HeatingDal::writeTemperature(const std::string& sensorId, double temperature, double setTemperature, bool heaterOn, time_t timestamp)
 {
-	query("INSERT INTO Temperature (idSensor, temperature, date) SELECT idTemperatureSensor, " + number(temperature) +
+	query("INSERT INTO Temperature (idSensor, temperature, setTemperature, heater, date) SELECT idTemperatureSensor, " + number(temperature) +
+		  ", " + number(setTemperature) + ", " + (heaterOn ? "1" : "0") +
 		  ", FROM_UNIXTIME(" + std::to_string((long long) timestamp) + ") FROM TemperatureSensor WHERE sensorAddress = " + quoteSql(sensorId));
 }
 
@@ -107,14 +108,16 @@ std::vector<TemperaturePoint> HeatingDal::history(const std::string& roomId, int
 	const int bucket = minutes * 60 / (maxPoints - 1) + 1;
 	std::vector<TemperaturePoint> result;
 	for (const auto& row: query(
-			"SELECT MIN(UNIX_TIMESTAMP(Temperature.date)), AVG(Temperature.temperature) FROM Temperature "
+			"SELECT MIN(UNIX_TIMESTAMP(Temperature.date)), AVG(Temperature.temperature), "
+			"AVG(Temperature.setTemperature), AVG(Temperature.heater) FROM Temperature "
 			"INNER JOIN TemperatureSensor ON TemperatureSensor.idTemperatureSensor = Temperature.idSensor "
 			"INNER JOIN Room ON Room.idRoom = TemperatureSensor.idRoom "
 			"WHERE Room.RoomId = " + quoteSql(roomId) +
 			" AND Temperature.date >= UTC_TIMESTAMP() - INTERVAL " + std::to_string(minutes) + " MINUTE "
 			"GROUP BY FLOOR(UNIX_TIMESTAMP(Temperature.date) / " + std::to_string(bucket) + ") ORDER BY 1"))
 	{
-		result.push_back({(time_t) (int64_t) row[0], row[1]});
+		const bool hasState = !row[2].isNull() && !row[3].isNull();
+		result.push_back({(time_t) (int64_t) row[0], row[1], hasState, hasState ? (double) row[2] : 0, hasState ? (double) row[3] : 0});
 	}
 	return result;
 }

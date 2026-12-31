@@ -176,7 +176,12 @@ MeasurementResult HeatingController::measurement(const std::string& sensorId, do
 		switchHeater(room, room.Demand);
 
 		const double value = sensor.Value;
-		addJob([this, sensorId, value, timestamp]{ mDal->writeTemperature(sensorId, value, timestamp); }, true);
+		const double setTemperature = room.Config.SetTemperature;
+		const bool heaterOn = room.HeaterOn;
+		addJob([this, sensorId, value, setTemperature, heaterOn, timestamp]
+		{
+			mDal->writeTemperature(sensorId, value, setTemperature, heaterOn, timestamp);
+		}, true);
 
 		result.HasRoom = true;
 		result.Room = state(room);

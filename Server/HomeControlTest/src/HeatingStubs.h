@@ -6,6 +6,7 @@
 #include <mutex>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 // Database in memory
@@ -32,12 +33,18 @@ public:
 		for (auto& r: mConfig.Rooms) if (r.RoomId == roomId) r.SetTemperature = value;
 		++mSaved;
 	}
-	void writeTemperature(const std::string&, double temperature, time_t) { check(); mTemperatures.push_back(temperature); }
+	void writeTemperature(const std::string&, double temperature, double setTemperature, bool heaterOn, time_t)
+	{
+		check();
+		mTemperatures.push_back(temperature);
+		mStates.push_back({setTemperature, heaterOn});
+	}
 	void writeHeaterState(const std::string&, bool on, time_t) { check(); mHeaterStates.push_back(on); }
 	std::vector<DalNs::TemperaturePoint> history(const std::string&, int, int) { check(); return mHistory; }
 
 	DalNs::HeatingConfig mConfig;
 	std::vector<double> mTemperatures;
+	std::vector<std::pair<double, bool>> mStates; // Stored with each temperature
 	std::vector<bool> mHeaterStates;
 	std::vector<DalNs::TemperaturePoint> mHistory;
 	std::atomic_bool mFail;

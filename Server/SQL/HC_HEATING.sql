@@ -1,5 +1,6 @@
 -- Database of the heating server (kiosk.lan). Separate from HC_DB, which belongs to the GPS server.
 -- Safe to run again: it never drops or changes an existing table.
+-- A database made before Temperature.setTemperature existed also needs HC_HEATING_state.sql, once.
 -- Temperature.date and RoomHeaterState.date are in UTC.
 
 CREATE DATABASE IF NOT EXISTS HC_HEATING DEFAULT CHARACTER SET utf8mb4;
@@ -28,10 +29,13 @@ CREATE TABLE IF NOT EXISTS HC_HEATING.TemperatureSensor (
   CONSTRAINT TemperatureSensor_Room FOREIGN KEY (idRoom) REFERENCES Room (idRoom)
 );
 
+-- setTemperature, heater: state of the room after this measurement
 CREATE TABLE IF NOT EXISTS HC_HEATING.Temperature (
   idTemperature bigint NOT NULL AUTO_INCREMENT,
   idSensor int NOT NULL,
   temperature decimal(4,2) NOT NULL,
+  setTemperature decimal(4,1) DEFAULT NULL,
+  heater tinyint(1) DEFAULT NULL,
   date datetime NOT NULL,
   PRIMARY KEY (idTemperature),
   KEY TempSearch (idSensor, date)

@@ -107,10 +107,13 @@ TEST_F(HeatingServerTest, SubscribeAndChange)
 TEST_F(HeatingServerTest, HistoryIsAlwaysAnswered)
 {
 	TestClient tool(mServer.port());
-	mDal.mHistory = {{1798708800, 20.555}};
+	mDal.mHistory = {{1798708800, 20.555, false, 0, 0}, {1798708830, 20.6, true, 20.5, 0.4}};
 	Json::Value answer = tool.ask(R"({"type":"history","requestId":7,"roomId":"AAAAAAAAAAAA","minutes":60})");
 	EXPECT_EQ(7, answer["requestId"].asInt());
 	EXPECT_EQ(1798708800, answer["points"][0]["t"].asInt64());
+	EXPECT_TRUE(answer["points"][0].isMember("s") && answer["points"][0]["s"].isNull() && answer["points"][0]["h"].isNull());
+	EXPECT_EQ(20.5, answer["points"][1]["s"].asDouble());
+	EXPECT_EQ(0.4, answer["points"][1]["h"].asDouble());
 	mDal.mFail = true;
 	answer = tool.ask(R"({"type":"history","requestId":8,"roomId":"x","minutes":999999999})");
 	EXPECT_EQ(8, answer["requestId"].asInt());

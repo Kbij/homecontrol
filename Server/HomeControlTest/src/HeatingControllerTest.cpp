@@ -222,6 +222,7 @@ TEST_F(Heating, StoresMeasurementsAndHeaterChanges)
 	mController->checkTimeouts();
 	mController->flush();
 	EXPECT_EQ(2u, mDal.mTemperatures.size());
+	EXPECT_EQ(std::make_pair(20.0, true), mDal.mStates.at(0));
 	EXPECT_EQ(std::vector<bool>({true, false}), mDal.mHeaterStates);
 }
 

@@ -45,7 +45,7 @@ TEST(Database, Heating)
 	EXPECT_EQ(21.5, loaded.Rooms[0].SetTemperature);
 
 	const time_t now = time(nullptr);
-	for (int i = 0; i < 1200; ++i) dal.writeTemperature(SENSOR, 20 + i % 2, now - i * 60);
+	for (int i = 0; i < 1200; ++i) dal.writeTemperature(SENSOR, 20 + i % 2, 21.5, i < 600, now - i * 60);
 	dal.writeHeaterState(SENSOR, true, now);
 	auto points = dal.history(SENSOR, 1440, 500);
 	EXPECT_LE(points.size(), 500u);
@@ -54,6 +54,14 @@ TEST(Database, Heating)
 	EXPECT_NEAR(now, points.back().Timestamp, 180);
 	EXPECT_NEAR(20.5, points[10].Temperature, 0.51);
 	EXPECT_NEAR(60, dal.history(SENSOR, 60, 500).size(), 1);
+	EXPECT_TRUE(points.back().HasState);
+	EXPECT_EQ(21.5, points.back().SetTemperature);
+	EXPECT_EQ(1, points.back().HeaterOn);
+	EXPECT_EQ(0, points.front().HeaterOn);
+
+	// Measurements from before the state was stored
+	DalNs::MySqlConnection(config()).query("UPDATE Temperature SET setTemperature = NULL, heater = NULL");
+	EXPECT_FALSE(dal.history(SENSOR, 60, 500).front().HasState);
 	EXPECT_TRUE(dal.history("x' OR '1'='1", 60, 500).empty());
 }
 

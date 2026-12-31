@@ -40,6 +40,9 @@ struct TemperaturePoint
 {
 	time_t Timestamp;
 	double Temperature;
+	bool HasState; // false for measurements from before the state was stored
+	double SetTemperature;
+	double HeaterOn; // Part of the measurements with the heater on: 0..1
 };
 
 // All methods throw a std::exception on failure. Only used from one thread.
@@ -54,7 +57,9 @@ public:
 	// Name and heater output
 	virtual void saveRoom(const HeatingRoom& room) = 0;
 	virtual void saveSetTemperature(const std::string& roomId, double setTemperature) = 0;
-	virtual void writeTemperature(const std::string& sensorId, double temperature, time_t timestamp) = 0;
+	// With the state of the room after this measurement
+	virtual void writeTemperature(const std::string& sensorId, double temperature, double setTemperature, bool heaterOn,
+								  time_t timestamp) = 0;
 	virtual void writeHeaterState(const std::string& roomId, bool heaterOn, time_t timestamp) = 0;
 	// Averaged to at most maxPoints
 	virtual std::vector<TemperaturePoint> history(const std::string& roomId, int minutes, int maxPoints) = 0;

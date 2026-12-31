@@ -292,6 +292,8 @@ private:
 				Json::Value value;
 				value["t"] = (Json::Int64) point.Timestamp;
 				value["v"] = rounded(point.Temperature);
+				value["s"] = point.HasState ? Json::Value(rounded(point.SetTemperature)) : Json::Value();
+				value["h"] = point.HasState ? Json::Value(rounded(point.HeaterOn)) : Json::Value();
 				result["points"].append(value);
 			}
 			const std::string line = toLine(result);
