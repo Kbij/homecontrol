@@ -1,0 +1,19 @@
+menu "SensorEsp32"
+
+    # A connection must be dropped without sending the remaining data, otherwise TCP could still
+    # deliver an old measurement. "select" also works when an older sdkconfig already exists.
+    config SENSOR_HARD_CLOSE
+        bool
+        default y
+        select LWIP_SO_LINGER
+
+    config SENSOR_SERVER_HOST
+        string "Server host name or IP address"
+        default "kiosk.lan"
+
+    config SENSOR_SERVER_PORT
+        int "Server port"
+        range 1 65535
+        default 5679
+
+endmenu
