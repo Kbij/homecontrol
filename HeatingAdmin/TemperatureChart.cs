@@ -53,8 +53,6 @@ namespace HeatingAdmin
             }
             mArea.AxisX.MajorGrid.Enabled = false;
             mArea.AxisY.LabelStyle.Format = "0.# °C";
-            mArea.CursorX.LineColor = SECONDARY_INK;
-            mArea.CursorX.IntervalType = DateTimeIntervalType.Seconds;
             ChartAreas.Add(mArea);
 
             mSetSeries.ChartType = SeriesChartType.StepLine;
@@ -152,6 +150,25 @@ namespace HeatingAdmin
         {
             if (e.ChartElement != mArea || !mArea.Visible) return;
 
+            DrawHeaterBand(e.ChartGraphics.Graphics);
+            DrawHoverLine(e.ChartGraphics.Graphics);
+        }
+
+        // Not with CursorX of the chart: that one puts an old image of the chart back after a refresh or resize
+        private void DrawHoverLine(Graphics graphics)
+        {
+            if (mHoverPoint == null) return;
+            double time = mHoverPoint.Time.ToOADate();
+            if (time < mArea.AxisX.Minimum || time > mArea.AxisX.Maximum) return;
+
+            float x = (float)Math.Round(mArea.AxisX.ValueToPixelPosition(time));
+            float top = (float)mArea.AxisY.ValueToPixelPosition(mArea.AxisY.Maximum);
+            float bottom = (float)mArea.AxisY.ValueToPixelPosition(mArea.AxisY.Minimum);
+            using (var pen = new Pen(SECONDARY_INK)) graphics.DrawLine(pen, x, top, x, bottom);
+        }
+
+        private void DrawHeaterBand(Graphics graphics)
+        {
             Axis axis = mArea.AxisX;
             float bottom = (float)Math.Round(mArea.AxisY.ValueToPixelPosition(mArea.AxisY.Minimum));
             for (int i = 0; i < mPoints.Count; i++)
@@ -172,8 +189,8 @@ namespace HeatingAdmin
                 using (var brush = new SolidBrush(HeaterColor(point.HeaterOn.Value)))
                 {
                     // At least one pixel, otherwise a short period disappears
-                    e.ChartGraphics.Graphics.FillRectangle(brush, left, bottom - HEATER_BAND_HEIGHT - 1,
-                                                           Math.Max(1, right - left), HEATER_BAND_HEIGHT);
+                    graphics.FillRectangle(brush, left, bottom - HEATER_BAND_HEIGHT - 1,
+                                           Math.Max(1, right - left), HEATER_BAND_HEIGHT);
                 }
             }
         }
@@ -222,7 +239,7 @@ namespace HeatingAdmin
             HistoryPoint nearest = mPoints.OrderBy(point => Math.Abs(point.Time.ToOADate() - x)).First();
             if (nearest == mHoverPoint) return;
             mHoverPoint = nearest;
-            mArea.CursorX.Position = nearest.Time.ToOADate();
+            Invalidate();
             mToolTip.Show(Describe(nearest), this, e.X + 16, e.Y + 16);
         }
 
@@ -241,7 +258,7 @@ namespace HeatingAdmin
         private void HideHover()
         {
             mHoverPoint = null;
-            mArea.CursorX.Position = double.NaN;
+            Invalidate();
             mToolTip.Hide(this);
         }
     }

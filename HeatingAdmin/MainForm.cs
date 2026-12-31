@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace HeatingAdmin
@@ -35,6 +36,7 @@ namespace HeatingAdmin
         }
 
         private readonly HeatingClient mClient;
+        private readonly string mServerHost;
         private readonly string mServer;
         private readonly Timer mTimer = new Timer { Interval = 1000 };
 
@@ -49,6 +51,11 @@ namespace HeatingAdmin
         private readonly Button mSaveTemperature = new Button { Text = "Set", AutoSize = true };
         private readonly ComboBox mPeriod = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 100 };
         private readonly FlowLayoutPanel mEditPanel = new FlowLayoutPanel();
+        private readonly Button mCheckSensor = new Button { Text = "Check sensor", AutoSize = true, Enabled = false };
+        private readonly Label mSensorLabel = new Label
+        {
+            Dock = DockStyle.Fill, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft
+        };
         private readonly TemperatureChart mChart = new TemperatureChart { Dock = DockStyle.Fill };
         private readonly Label mConnectionLabel = new Label
         {
@@ -68,6 +75,7 @@ namespace HeatingAdmin
 
         public MainForm(string host, int port)
         {
+            mServerHost = host;
             mServer = host + ":" + port;
             mClient = new HeatingClient(host, port);
             mClient.ConnectionChanged += OnConnectionChanged;
@@ -80,6 +88,7 @@ namespace HeatingAdmin
             mGrid.SelectionChanged += (sender, e) => { if (!mUpdatingGrid) SelectRoom(); };
             mSaveRoom.Click += (sender, e) => SaveRoom();
             mSaveTemperature.Click += (sender, e) => SaveTemperature();
+            mCheckSensor.Click += (sender, e) => CheckSensor();
             mPeriod.SelectedIndexChanged += (sender, e) => RequestHistory(true);
             mTimer.Tick += (sender, e) => OnTimer();
             ShowConnection("connecting...");
@@ -160,6 +169,7 @@ namespace HeatingAdmin
             mEditPanel.BackColor = PANEL_COLOR;
             StyleButton(mSaveRoom);
             StyleButton(mSaveTemperature);
+            StyleButton(mCheckSensor);
             mEditPanel.Padding = new Padding(4, 6, 4, 6);
             mEditPanel.Controls.AddRange(new Control[]
             {
@@ -168,17 +178,19 @@ namespace HeatingAdmin
                 CreateLabel("     History"), mPeriod
             });
 
-            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, BackColor = Color.White };
+            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, BackColor = Color.White };
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 40));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 60));
             mGrid.Margin = new Padding(0);
             layout.Controls.Add(CreateHeader(), 0, 0);
             layout.Controls.Add(mGrid, 0, 1);
             layout.Controls.Add(mEditPanel, 0, 2);
-            layout.Controls.Add(mChart, 0, 3);
+            layout.Controls.Add(CreateSensorPanel(), 0, 3);
+            layout.Controls.Add(mChart, 0, 4);
 
             var status = new StatusStrip { BackColor = PANEL_COLOR };
             status.Items.Add(mMessageLabel);
@@ -216,6 +228,20 @@ namespace HeatingAdmin
                 }
             };
             return header;
+        }
+
+        private Control CreateSensorPanel()
+        {
+            var panel = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, RowCount = 1,
+                BackColor = PANEL_COLOR, Margin = new Padding(0), Padding = new Padding(4, 0, 4, 6)
+            };
+            panel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            panel.Controls.Add(mCheckSensor, 0, 0);
+            panel.Controls.Add(mSensorLabel, 1, 0);
+            return panel;
         }
 
         private static void StyleButton(Button button)
@@ -362,6 +388,11 @@ namespace HeatingAdmin
 
             mEditedRoom = room;
             UpdateButtons();
+            if (!sameRoom)
+            {
+                mSensorLabel.Text = "";
+                mCheckSensor.Enabled = room != null;
+            }
             if (room == null) mChart.Clear("");
             else RequestHistory(!sameRoom);
         }
@@ -405,6 +436,23 @@ namespace HeatingAdmin
         {
             if (mEditedRoom == null) return;
             ShowSendResult(mClient.SendSetTemperature(mEditedRoom.RoomId, mSetTemperature.Value));
+        }
+
+        // Asks the sensor directly, so this also works without the server
+        private async void CheckSensor()
+        {
+            if (mEditedRoom == null) return;
+            string roomId = mEditedRoom.RoomId;
+            string host = SensorStatus.GetHost(mEditedRoom, mServerHost);
+            mCheckSensor.Enabled = false;
+            mSensorLabel.Text = "Asking " + host + "...";
+
+            string status = await Task.Run(() => SensorStatus.Read(host));
+
+            // Skip the answer when another room was selected in the meantime
+            if (IsDisposed || mEditedRoom == null || mEditedRoom.RoomId != roomId) return;
+            mSensorLabel.Text = status;
+            mCheckSensor.Enabled = true;
         }
 
         private void ShowSendResult(bool sent)
