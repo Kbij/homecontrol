@@ -199,7 +199,15 @@ namespace HeatingAdmin
         {
             long seconds = Convert.ToInt64(json["t"], CultureInfo.InvariantCulture);
             return new HistoryPoint(DateTimeOffset.FromUnixTimeSeconds(seconds).LocalDateTime,
-                                    Convert.ToDouble(json["v"], CultureInfo.InvariantCulture));
+                                    Convert.ToDouble(json["v"], CultureInfo.InvariantCulture),
+                                    OptionalDouble(json, "s"), OptionalDouble(json, "h"));
+        }
+
+        private static double? OptionalDouble(Dictionary<string, object> json, string key)
+        {
+            object value;
+            if (!json.TryGetValue(key, out value) || value == null) return null;
+            return Convert.ToDouble(value, CultureInfo.InvariantCulture);
         }
 
         private bool SendType(string type)
