@@ -141,6 +141,15 @@ TEST_F(HeatingServerTest, SilentAndReplacedConnectionsAreClosed)
 	EXPECT_TRUE(second.receive().isNull()); // Idle timeout is 2 seconds in this test
 }
 
+TEST_F(HeatingServerTest, IdleTimeStartsWhenTheClientConnects)
+{
+	// Longer than the idle timeout without any client
+	std::this_thread::sleep_for(std::chrono::milliseconds(2500));
+	TestClient client(mServer.port());
+	std::this_thread::sleep_for(std::chrono::milliseconds(1200));
+	EXPECT_EQ("pong", client.ask(R"({"type":"ping"})")["type"].asString());
+}
+
 namespace
 {
 class CommServerStub: public CommNs::CommServerIf

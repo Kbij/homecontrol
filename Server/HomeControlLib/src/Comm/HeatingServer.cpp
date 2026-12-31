@@ -60,6 +60,13 @@ public:
 	bool subscribed() const { return mSubscribed; }
 	std::chrono::steady_clock::time_point lastReceived() const { return mLastReceived; }
 
+	// The object exists long before a client connects: the idle time starts here
+	void start()
+	{
+		mLastReceived = std::chrono::steady_clock::now();
+		read();
+	}
+
 	void read()
 	{
 		auto self = shared_from_this();
@@ -373,7 +380,7 @@ void HeatingServer::accept()
 			session->setName(endpoint.address().to_string() + ":" + std::to_string(endpoint.port()));
 			LOG(INFO) << "Heating client " << endpoint << " connected";
 			mSessions.insert(session);
-			session->read();
+			session->start();
 		}
 		accept();
 	});
