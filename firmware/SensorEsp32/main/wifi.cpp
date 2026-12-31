@@ -36,6 +36,8 @@ char s_hostname[kHostnameSize] = "";
 esp_netif_t* s_netif = nullptr;
 esp_timer_handle_t s_retryTimer = nullptr;
 std::atomic<bool> s_connected{false};
+std::atomic<int> s_disconnects{0};
+std::atomic<int> s_lastReason{0};
 std::atomic<bool> s_configuring{false};  // no reconnecting: a scan fails while connecting
 
 // WPA needs 8 to 63 characters. A stored value must never make esp_wifi_set_config() fail, that
@@ -106,6 +108,8 @@ void onWifiEvent(void*, esp_event_base_t, int32_t id, void* data)
         if (s_configuring) return;
         // 201 = network not found, 15 or 204 = usually a wrong password
         const auto* event = static_cast<const wifi_event_sta_disconnected_t*>(data);
+        s_lastReason = event->reason;
+        ++s_disconnects;
         ESP_LOGW(TAG, "Not connected to '%s' (reason %d), trying again in 5 s", s_network.ssid, event->reason);
         esp_timer_stop(s_retryTimer);
         esp_timer_start_once(s_retryTimer, kRetryUs);
@@ -238,6 +242,8 @@ void start(const char* defaultHostname)
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &config));
     // Without a stored network the radio is only used to scan
     ESP_ERROR_CHECK(esp_wifi_start());
+    // With modem sleep the sensor misses packets. It has a power supply, so keep the radio on.
+    ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
 }
 
 void setHostname(const char* hostname)
@@ -271,6 +277,13 @@ void printStatus()
     } else {
         printf("Wifi: no network stored, press n to choose one\n");
     }
+}
+
+Statistics statistics()
+{
+    wifi_ap_record_t ap = {};
+    const bool known = s_connected && esp_wifi_sta_get_ap_info(&ap) == ESP_OK;
+    return {known ? ap.rssi : 0, s_disconnects, s_lastReason};
 }
 
 bool configure()

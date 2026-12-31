@@ -8,6 +8,7 @@
 #include "esp_log.h"
 #include "esp_ota_ops.h"
 #include "esp_system.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
@@ -92,6 +93,21 @@ esp_err_t onUpdate(httpd_req_t* req)
     return ESP_OK;
 }
 
+esp_err_t onStatus(httpd_req_t* req)
+{
+    const wifi::Statistics wifi = wifi::statistics();
+    const esp_app_desc_t* app = esp_app_get_description();
+    char text[256];
+    // Reset reasons: 1 = power on, 3 = restart by the firmware, 4 to 7 = crash or watchdog, 9 = power dip
+    snprintf(text, sizeof(text),
+             "uptime: %lld s\nreset reason: %d\nwifi rssi: %d dBm\nwifi disconnects: %d (last reason %d)\n"
+             "firmware: %s %s in %s\n",
+             esp_timer_get_time() / 1000000, static_cast<int>(esp_reset_reason()), wifi.rssi, wifi.disconnects,
+             wifi.lastReason, app->date, app->time, esp_ota_get_running_partition()->label);
+    httpd_resp_set_type(req, "text/plain");
+    return httpd_resp_sendstr(req, text);
+}
+
 bool onTrial()
 {
     esp_ota_img_states_t state;
@@ -136,6 +152,10 @@ void start()
     uri.uri = "/update";
     uri.method = HTTP_POST;
     uri.handler = onUpdate;
+    httpd_register_uri_handler(server, &uri);
+    uri.uri = "/status";
+    uri.method = HTTP_GET;
+    uri.handler = onStatus;
     httpd_register_uri_handler(server, &uri);
 
     if (onTrial()) xTaskCreate(trialTask, "trial", 3072, nullptr, 2, nullptr);

@@ -1,4 +1,5 @@
-// Firmware update over wifi: HTTP POST of the .bin to /update (see update.ps1).
+// HTTP server of the sensor: POST of a .bin to /update installs new firmware (see update.ps1),
+// GET /status shows how the sensor is doing.
 // There is no authentication: only for a trusted home network.
 #pragma once
 

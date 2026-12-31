@@ -16,6 +16,13 @@ bool isConnected();
 
 void printStatus();
 
+struct Statistics {
+    int rssi;           // dBm, 0 when not connected
+    int disconnects;    // lost connections and failed attempts since the start
+    int lastReason;     // of the last one, 0 when there was none
+};
+Statistics statistics();
+
 // Asks for a network on the serial port. Returns true when it is stored: restart to use it.
 bool configure();
 

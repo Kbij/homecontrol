@@ -51,6 +51,9 @@ A damaged file or the firmware of another project is refused. When a new version
 3 minutes, or restarts before it was connected for 20 seconds, the previous version comes back.
 There is no password: every device in the home network can send an update.
 
+`http://heating-living.lan/status` shows the wifi signal, the number of lost connections, the time since
+the last restart and its reason. Better than -70 dBm is a good signal, below -80 dBm is unreliable.
+
 ## Build and run
 
 Open this folder in VS Code with an ESP-IDF 5.5 terminal. Replace `COM4` by the port of the board:
