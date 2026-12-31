@@ -26,12 +26,30 @@ stores them in its flash memory (NVS) and restarts. They stay after a firmware u
 
 | Key | Function |
 |-----|----------|
-| `s` | status: sensor id, server and wifi |
+| `s` | status: sensor id, server, wifi, host name and firmware |
 | `n` | choose the wifi network (2.4 GHz only) |
 | `r` | restart |
 | `m` | menu |
 
 The server is `kiosk.lan:5679`. Change it with `idf.py menuconfig`, menu `SensorEsp32`.
+
+## Name in the network
+
+The sensor gives its name to the router with DHCP: `heating-` and the last 6 digits of the sensor id, for
+example `heating-f06a2c`. When the room has a name in HeatingAdmin, the sensor takes that name:
+`Badkamer één` becomes `heating-badkamer-een`. The router sees the new name at the next DHCP renewal, or
+after a restart of the sensor.
+
+## Update over wifi
+
+The sensor must be flashed once over USB. After that:
+
+    idf.py build
+    .\update.ps1 heating-living.lan
+
+A damaged file or the firmware of another project is refused. When a new version has no wifi within
+3 minutes, or restarts before it was connected for 20 seconds, the previous version comes back.
+There is no password: every device in the home network can send an update.
 
 ## Build and run
 
@@ -49,6 +67,8 @@ The target (`esp32c3`) comes from `sdkconfig.defaults`. Exit the monitor with `C
 - `main/console.cpp`: keyboard input from the serial port
 - `main/wifi.cpp`: wifi connection
 - `main/server_connection.cpp`: protocol with the server
+- `main/hostname.cpp`: name in the network
+- `main/update.cpp`: update over wifi
 
 ## Protocol
 

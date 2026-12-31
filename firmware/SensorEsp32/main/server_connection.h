@@ -19,6 +19,9 @@ public:
     // server keeps the heater on for every measurement it receives.
     bool sendTemperature(const char* sensorId, float temperature);
 
+    // Name of the room from the last acknowledgement that had one, empty when there was none yet.
+    const char* roomName() const { return m_roomName; }
+
     // Drops the connection immediately, data that was not delivered yet is discarded.
     void close();
 
@@ -29,6 +32,7 @@ private:
 
     int m_socket = -1;
     uint32_t m_seq = 0;
+    char m_roomName[64] = "";  // a longer name is cut off
     char m_line[512];         // last received line, zero terminated
     char m_received[512];     // received data that is not processed yet
     size_t m_receivedLength = 0;

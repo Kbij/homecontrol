@@ -12,9 +12,11 @@
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "hostname.h"
 #include "nvs_flash.h"
 #include "sdkconfig.h"
 #include "server_connection.h"
+#include "update.h"
 #include "wifi.h"
 
 namespace {
@@ -61,6 +63,11 @@ void sensorTask(void*)
         float temperature = 0;
         const bool sent =
             readTemperature(temperature) && connected && server.sendTemperature(s_sensorId, temperature);
+
+        // Without a room name the current host name stays
+        char hostname[kHostnameSize];
+        if (sent && makeHostname(server.roomName(), hostname)) wifi::setHostname(hostname);
+
         vTaskDelay(pdMS_TO_TICKS(sent ? kIntervalMs : kRetryIntervalMs));
     }
 }
@@ -84,6 +91,7 @@ void menuTask(void*)
             std::printf("Sensor id: %s\nServer: %s:%d\n", s_sensorId, CONFIG_SENSOR_SERVER_HOST,
                         CONFIG_SENSOR_SERVER_PORT);
             wifi::printStatus();
+            update::printStatus();
             break;
         case 'n':
             // Log messages would mix with the questions
@@ -134,7 +142,10 @@ extern "C" void app_main()
     console::start();
     ESP_ERROR_CHECK(ds18b20::init(kOneWire));
     initNvs();
-    wifi::start();
+    char hostname[kHostnameSize];
+    makeHostname(s_sensorId + 6, hostname);  // the first half of a MAC address is the manufacturer
+    wifi::start(hostname);
+    update::start();
     startTask(sensorTask, "sensor", 5);
     startTask(menuTask, "menu", 3);
 }

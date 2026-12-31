@@ -17,6 +17,7 @@
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "hostname.h"
 #include "nvs.h"
 
 namespace wifi {
@@ -31,6 +32,7 @@ struct Network {
 };
 
 Network s_network{};
+char s_hostname[kHostnameSize] = "";
 esp_netif_t* s_netif = nullptr;
 esp_timer_handle_t s_retryTimer = nullptr;
 std::atomic<bool> s_connected{false};
@@ -64,6 +66,27 @@ esp_err_t save(const Network& network)
     esp_err_t err = nvs_open("wifi", NVS_READWRITE, &handle);
     if (err != ESP_OK) return err;
     err = nvs_set_blob(handle, "network", &network, sizeof(network));
+    if (err == ESP_OK) err = nvs_commit(handle);
+    nvs_close(handle);
+    return err;
+}
+
+bool loadHostname()
+{
+    nvs_handle_t handle;
+    if (nvs_open("wifi", NVS_READONLY, &handle) != ESP_OK) return false;
+    size_t size = sizeof(s_hostname);
+    const bool ok = nvs_get_str(handle, "hostname", s_hostname, &size) == ESP_OK && s_hostname[0] != '\0';
+    nvs_close(handle);
+    return ok;
+}
+
+esp_err_t saveHostname()
+{
+    nvs_handle_t handle;
+    esp_err_t err = nvs_open("wifi", NVS_READWRITE, &handle);
+    if (err != ESP_OK) return err;
+    err = nvs_set_str(handle, "hostname", s_hostname);
     if (err == ESP_OK) err = nvs_commit(handle);
     nvs_close(handle);
     return err;
@@ -183,8 +206,9 @@ bool chooseNetwork(Network& network)
 
 }  // namespace
 
-void start()
+void start(const char* defaultHostname)
 {
+    if (!loadHostname()) snprintf(s_hostname, sizeof(s_hostname), "%s", defaultHostname);
     if (!load(s_network)) {
         s_network = Network{};
         ESP_LOGW(TAG, "No network stored: press n to choose one");
@@ -193,6 +217,7 @@ void start()
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
     s_netif = esp_netif_create_default_wifi_sta();
+    ESP_ERROR_CHECK(esp_netif_set_hostname(s_netif, s_hostname));
 
     esp_timer_create_args_t timer = {};
     timer.callback = [](void*) { connectToStoredNetwork(); };
@@ -215,6 +240,20 @@ void start()
     ESP_ERROR_CHECK(esp_wifi_start());
 }
 
+void setHostname(const char* hostname)
+{
+    if (strcmp(hostname, s_hostname) == 0) return;
+
+    snprintf(s_hostname, sizeof(s_hostname), "%s", hostname);
+    esp_err_t err = saveHostname();
+    if (err == ESP_OK) err = esp_netif_set_hostname(s_netif, s_hostname);
+    if (err == ESP_OK) {
+        ESP_LOGI(TAG, "Name in the network becomes '%s' at the next DHCP renewal or restart", s_hostname);
+    } else {
+        ESP_LOGE(TAG, "Setting the host name failed: %s", esp_err_to_name(err));
+    }
+}
+
 bool isConnected()
 {
     return s_connected;
@@ -222,6 +261,7 @@ bool isConnected()
 
 void printStatus()
 {
+    printf("Host name: %s\n", s_hostname);
     esp_netif_ip_info_t ip = {};
     wifi_ap_record_t ap = {};
     if (s_connected && esp_wifi_sta_get_ap_info(&ap) == ESP_OK && esp_netif_get_ip_info(s_netif, &ip) == ESP_OK) {

@@ -5,7 +5,11 @@
 namespace wifi {
 
 // Starts connecting to the stored network and returns immediately. NVS must be initialised first.
-void start();
+// defaultHostname is used until setHostname() has stored another name.
+void start(const char* defaultHostname);
+
+// Stores the name for the router. It is sent at the next DHCP renewal or restart.
+void setHostname(const char* hostname);
 
 // True when there is a connection with an IP address.
 bool isConnected();

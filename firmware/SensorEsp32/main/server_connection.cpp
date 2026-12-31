@@ -136,6 +136,9 @@ bool ServerConnection::waitForAck(uint32_t seq)
         const cJSON* ackSeq = cJSON_GetObjectItemCaseSensitive(json.get(), "seq");
         if (!cJSON_IsNumber(ackSeq) || ackSeq->valuedouble != seq) continue;
 
+        const char* name = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(json.get(), "name"));
+        if (name != nullptr) std::snprintf(m_roomName, sizeof(m_roomName), "%s", name);
+
         if (cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(json.get(), "accepted"))) {
             ESP_LOGI(TAG, "Measurement %" PRIu32 " accepted, heater %s", seq,
                      cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(json.get(), "heaterOn")) ? "on" : "off");
