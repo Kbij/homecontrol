@@ -8,5 +8,7 @@
 --dbname=HC_HEATING
 --dbuser=hc
 --dbpassword=
+# What the thermostats learned about the rooms
+--piddir=/home/pi/hcserver/pid
 # Relais board. Without this line no relais is ever switched.
 #--i2c=/dev/i2c-1

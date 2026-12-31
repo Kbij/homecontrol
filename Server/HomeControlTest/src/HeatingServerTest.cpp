@@ -84,6 +84,7 @@ TEST_F(HeatingServerTest, SubscribeAndChange)
 	EXPECT_EQ(A, room["roomId"].asString());
 	EXPECT_TRUE(room.isMember("temperature") && room["temperature"].isNull() && room["ageSeconds"].isNull());
 	EXPECT_EQ(0, room["heaterOutput"].asInt());
+	EXPECT_TRUE(room["learning"].asBool());
 
 	room = tool.ask(R"({"type":"setTemperature","roomId":"AAAAAAAAAAAA","setTemperature":21})")["rooms"][0];
 	EXPECT_EQ(21, room["setTemperature"].asDouble());

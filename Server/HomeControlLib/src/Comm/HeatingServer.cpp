@@ -440,6 +440,7 @@ std::string HeatingServer::roomsMessage()
 		value["setTemperature"] = room.SetTemperature;
 		value["heaterOn"] = room.HeaterOn;
 		value["heaterOutput"] = room.HeaterOutput == DalNs::NO_HEATER_OUTPUT ? Json::Value() : Json::Value(room.HeaterOutput);
+		value["learning"] = room.Learning;
 		message["rooms"].append(value);
 	}
 	return toLine(message);

@@ -68,7 +68,7 @@ class PidGainStorageIf;
 // timing is tracked purely from the time_t timestamps passed into
 // temperatureChanged(), never from a real clock/timer of its own.
 //
-// Because the heater hardware has its own ~60s safety watchdog and shuts
+// Because the heater hardware has its own 120s safety watchdog and shuts
 // itself off if it is not re-armed, heaterOn()/heaterOff() is invoked
 // unconditionally on *every* temperatureChanged() call - even on ticks
 // where the heater's commanded state does not change - so the heater is
@@ -129,15 +129,18 @@ public:
 private:
 	enum class Mode { RELAY_AUTOTUNE, PID_CONTROL };
 
+	void logSample(time_t timePoint, double temperature, bool heaterWasOn);
 	void processRelayAutoTune(time_t timePoint, double temperature);
 	void processPidControl(time_t timePoint, double temperature, double dt);
 	void onRelaySwitch(time_t timePoint, double temperature);
+	void restartRelayTest();
 	void finishAutoTune();
 	void driveHeater(bool on);
 	void updateDutyOutput(double duty, double dt);
-	void adaptGains(time_t timePoint, double error, double output);
+	void adaptGains(time_t timePoint, double error, double output, double dt);
 	void onErrorPeak(time_t timePoint, double peakError);
 	void resetPeakTracking();
+	void startCycleAtNextSample();
 	void clampGains();
 	void deriveOutputTimingFromReference();
 	void loadPersistedState();
@@ -167,6 +170,7 @@ private:
 	double mIntegral;			//running Ki*error*dt accumulator, in duty units
 	double mLastTemperature;
 	bool mHaveLastTemperature;
+	double mDerivative;			//filtered, in duty units
 
 	//---- time-proportioning output stage: turns the [0..1] PID duty cycle
 	//     into discrete heaterOn()/heaterOff() commands, using a fixed-
@@ -179,16 +183,23 @@ private:
 	//     particular room responds. All of it is still driven purely by
 	//     the timestamps passed into temperatureChanged() - no timer. ----
 	double mCycleLengthSec;
-	double mMinOnTimeSec;
 	double mCycleElapsedSec;
 	double mCycleOnTimeTarget;		//how much of the current cycle should be spent ON
 	double mOnTimeDebtSec;			//owed on-time that was too small to schedule yet; carried forward so the long-run average duty is still correct
 	bool mHeaterCommandedOn;
 
+	//---- only for the log ----
+	time_t mHeaterSince;			//last switch, 0: no sample yet
+	bool mWaitForRise;
+	double mLowestSinceOn;
+	double mProportional;
+	double mOutput;
+
 	//---- relay auto-tune state ----
 	bool mRelayOutputOn;
 	time_t mLastSwitchTime;
 	bool mHaveLastSwitchTime;
+	time_t mLastOffTime;
 	int mHalfCyclesSeen;
 	double mCycleMinTemp;
 	double mCycleMaxTemp;
@@ -215,14 +226,15 @@ private:
 	//magnitude as the ripple the on/off output stage produces on its own
 	//and are ignored so they can't be mistaken for a tuning issue.
 	double mReferenceAmplitude;
-	double mLastError;
-	int mErrorDirection;			// sign of the last error delta: -1, 0 or +1
+	double mPeakError;				// extreme of the error since the last peak
+	time_t mPeakTime;				// 0: no error seen yet
+	int mErrorDirection;			// direction of the error since the last peak: -1, 0 or +1
 	time_t mLastPeakTime;
 	bool mHaveLastPeakTime;
 	double mLastPeakError;
 	bool mHaveLastPeakError;
-	double mSettledErrorAvg;
-	int mSettledSamples;
+	double mSettledErrorSum;		//error * seconds
+	double mSettledSec;
 
 	//---- persistence throttling: gains are saved at most once per
 	//     mMinSaveIntervalSec, and only if something actually changed,

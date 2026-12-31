@@ -69,13 +69,21 @@ bool JsonFilePidGainStorage::loadPidState(const std::string& thermostatId, PidLe
 		return false;
 	}
 
-	if (!root.isMember("kp") || !root.isMember("tiSec") || !root.isMember("tdSec")
+	if (!root.isObject() || !root.isMember("kp") || !root.isMember("tiSec") || !root.isMember("tdSec")
 			|| !root.isMember("referencePeriodSec") || !root.isMember("referenceAmplitude"))
 	{
 		LOG(WARNING) << "PidGainStorage: " << path << " is missing fields, ignoring stored state";
 		return false;
 	}
 
+	for (const char* name: {"kp", "tiSec", "tdSec", "referencePeriodSec", "referenceAmplitude"})
+	{
+		if (!root[name].isNumeric())
+		{
+			LOG(WARNING) << "PidGainStorage: " << path << " has an invalid " << name << ", ignoring stored state";
+			return false;
+		}
+	}
 	state.kp = root["kp"].asDouble();
 	state.tiSec = root["tiSec"].asDouble();
 	state.tdSec = root["tdSec"].asDouble();

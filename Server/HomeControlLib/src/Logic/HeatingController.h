@@ -13,7 +13,7 @@
 #define LOGIC_HEATINGCONTROLLER_H_
 #include "DAL/HeatingDalIf.h"
 #include "Logic/ThermostatListenerIf.h"
-#include "Logic/TwoPointThermostat.h"
+#include "Logic/SelfLearningPidThermostat.h"
 #include <chrono>
 #include <condition_variable>
 #include <deque>
@@ -28,6 +28,7 @@
 
 namespace LogicNs {
 class HeaterListenerIf;
+class PidGainStorageIf;
 
 const int RELAIS_TIMEOUT_SECONDS = 120;
 const double MIN_SET_TEMPERATURE = 10.0;
@@ -44,6 +45,7 @@ struct RoomState
 	double SetTemperature;
 	bool HeaterOn;
 	int HeaterOutput; // DalNs::NO_HEATER_OUTPUT when there is no relais
+	bool Learning; // The thermostat is still measuring how the room responds
 };
 
 struct MeasurementResult
@@ -81,7 +83,9 @@ public:
 	typedef std::function<void(const std::vector<DalNs::TemperaturePoint>&)> HistoryCallback;
 
 	// heater can be a nullptr (no relais board) and must not block
-	HeatingController(DalNs::HeatingDalIf* dal, HeaterListenerIf* heater, Clock clock = &std::chrono::steady_clock::now);
+	// gainStorage can be a nullptr: every restart then learns again
+	HeatingController(DalNs::HeatingDalIf* dal, HeaterListenerIf* heater, Clock clock = &std::chrono::steady_clock::now,
+					  PidGainStorageIf* gainStorage = nullptr);
 	~HeatingController();
 
 	void registerListener(HeatingListenerIf* listener);
@@ -105,12 +109,12 @@ public:
 private:
 	struct Room: public ThermostatListenerIf
 	{
-		Room(const DalNs::HeatingRoom& config);
+		Room(const DalNs::HeatingRoom& config, PidGainStorageIf* gainStorage);
 		void heaterOn() { Demand = true; };
 		void heaterOff() { Demand = false; };
 
 		DalNs::HeatingRoom Config;
-		TwoPointThermostat Thermostat;
+		SelfLearningPidThermostat Thermostat;
 		bool Demand;
 		bool HasTemperature;
 		double Temperature;
@@ -145,6 +149,7 @@ private:
 	DalNs::HeatingDalIf* mDal; // Only used on the database thread
 	HeaterListenerIf* mHeater;
 	const Clock mClock;
+	PidGainStorageIf* mGainStorage;
 
 	std::mutex mMutex;
 	std::map<std::string, std::unique_ptr<Room>> mRooms;

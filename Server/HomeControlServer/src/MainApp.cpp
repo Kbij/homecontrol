@@ -17,6 +17,7 @@
 #include "Logic/CommRouter.h"
 #include "Logic/HeaterControl.h"
 #include "Logic/HeatingController.h"
+#include "Logic/JsonFilePidGainStorage.h"
 #include "Logic/RelaisScheduler.h"
 #include "Hw/I2C.h"
 #include "Hw/RelaisDriver.h"
@@ -37,6 +38,7 @@
 DEFINE_bool(daemon, false, "Run Server as Daemon");
 DEFINE_string(pidfile,"","Pid file when running as Daemon");
 DEFINE_string(i2c, "", "I2C bus of the relais board, like /dev/i2c-1. Empty: no relais board");
+DEFINE_string(piddir, "", "Directory for what the thermostats learned. Empty: they learn again after each restart");
 DEFINE_int32(port, 5678, "Port for the Android app");
 DEFINE_int32(heatingport, 5679, "Port for the sensors and the admin tool. No authentication: internal network only");
 // Put the password in a file that only the server can read, and use --flagfile
@@ -225,7 +227,11 @@ int main (int argc, char* argv[])
 			LOG(WARNING) << "No I2C bus configured: the heaters are not switched";
 		}
 
-		LogicNs::HeatingController heatingController(&heatingDal, relaisScheduler.get());
+		std::unique_ptr<LogicNs::JsonFilePidGainStorage> gainStorage;
+		if (FLAGS_piddir != "") gainStorage.reset(new LogicNs::JsonFilePidGainStorage(FLAGS_piddir));
+
+		LogicNs::HeatingController heatingController(&heatingDal, relaisScheduler.get(), &std::chrono::steady_clock::now,
+													 gainStorage.get());
 		CommNs::SocketFactory factory;
 		CommNs::Server server(&factory, FLAGS_port, &dal);
 		server.registerCommListener(&writer);

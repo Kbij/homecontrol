@@ -69,9 +69,10 @@ TEST_F(Heating, NothingElseFeedsTheRelais)
 	EXPECT_EQ(Commands(), mHeater.take());
 }
 
-TEST_F(Heating, Hysteresis)
+TEST_F(Heating, LearnsWithHysteresis)
 {
 	start();
+	EXPECT_TRUE(room(A).Learning);
 	EXPECT_FALSE(mController->measurement(A, 19.9).Room.HeaterOn);
 	mSeconds += 200; // Restart the filter
 	EXPECT_TRUE(mController->measurement(A, 19.7).Room.HeaterOn);
@@ -118,6 +119,7 @@ TEST_F(Heating, NewSensorNeverSwitchesARelais)
 	EXPECT_FALSE(result.Room.HasName);
 	EXPECT_FALSE(result.Room.HeaterOn);
 	EXPECT_EQ(DalNs::NO_HEATER_OUTPUT, result.Room.HeaterOutput);
+	EXPECT_FALSE(result.Room.Learning);
 	EXPECT_EQ(Commands(), mHeater.take());
 }
 

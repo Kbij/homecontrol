@@ -11,7 +11,6 @@
 
 namespace
 {
-const double HYSTERESIS = 0.5;
 // Weight of a new measurement: with one every 30 s, noise is averaged over a few minutes
 const double FILTER_ALPHA = 0.2;
 
@@ -44,9 +43,9 @@ bool isRoomName(const std::string& name)
 
 namespace LogicNs {
 
-HeatingController::Room::Room(const DalNs::HeatingRoom& config):
+HeatingController::Room::Room(const DalNs::HeatingRoom& config, PidGainStorageIf* gainStorage):
 	Config(config),
-	Thermostat(HYSTERESIS),
+	Thermostat(config.RoomId, gainStorage),
 	Demand(false),
 	HasTemperature(false),
 	Temperature(0),
@@ -59,10 +58,11 @@ HeatingController::Room::Room(const DalNs::HeatingRoom& config):
 	Thermostat.setPointChanged(std::time(nullptr), config.SetTemperature);
 }
 
-HeatingController::HeatingController(DalNs::HeatingDalIf* dal, HeaterListenerIf* heater, Clock clock):
+HeatingController::HeatingController(DalNs::HeatingDalIf* dal, HeaterListenerIf* heater, Clock clock, PidGainStorageIf* gainStorage):
 	mDal(dal),
 	mHeater(heater),
 	mClock(clock),
+	mGainStorage(gainStorage),
 	mLoaded(false),
 	mStop(false)
 {
@@ -172,7 +172,9 @@ MeasurementResult HeatingController::measurement(const std::string& sensorId, do
 		room.Expired = false;
 
 		const time_t timestamp = std::time(nullptr);
-		room.Thermostat.temperatureChanged(timestamp, room.Temperature);
+		// Without relais there is no response to learn from
+		if (room.Config.HeaterOutput != DalNs::NO_HEATER_OUTPUT) room.Thermostat.temperatureChanged(timestamp, room.Temperature);
+		else room.Demand = false;
 		switchHeater(room, room.Demand);
 
 		const double value = sensor.Value;
@@ -400,6 +402,7 @@ RoomState HeatingController::state(const Room& room) const
 	result.SetTemperature = room.Config.SetTemperature;
 	result.HeaterOn = room.HeaterOn;
 	result.HeaterOutput = room.Config.HeaterOutput;
+	result.Learning = room.Config.HeaterOutput != DalNs::NO_HEATER_OUTPUT && room.Thermostat.inAutoTune();
 	return result;
 }
 
@@ -413,7 +416,7 @@ void HeatingController::applyConfig(const DalNs::HeatingConfig& config)
 		{
 			if (mRooms.count(room.RoomId) == 0)
 			{
-				mRooms[room.RoomId].reset(new Room(room));
+				mRooms[room.RoomId].reset(new Room(room, mGainStorage));
 				mRoomOrder.push_back(room.RoomId);
 				added.push_back(state(*mRooms[room.RoomId]));
 			}

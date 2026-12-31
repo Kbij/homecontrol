@@ -40,7 +40,7 @@ A new sensor automatically gets its own room, without name and without relais.
 | `{"type":"ping"}` (every 30 s) | `{"type":"pong"}` |
 
     {"type":"rooms","rooms":[{"roomId":"1CDBD4F06A2C","name":"Living","temperature":20.56,"ageSeconds":12,
-      "setTemperature":20.5,"heaterOn":true,"heaterOutput":0}]}
+      "setTemperature":20.5,"heaterOn":true,"heaterOutput":0,"learning":false}]}
     {"type":"history","requestId":1,"roomId":"...","points":[{"t":1798708800,"v":20.56,"s":20.5,"h":1}]}
     {"type":"error","message":"Unknown room"}
 
@@ -50,6 +50,8 @@ A new sensor automatically gets its own room, without name and without relais.
 - `temperature` and `ageSeconds` are null without measurement, `name` without name, `heaterOutput` without relais.
 - `heaterOn` is what the server asked the relais to do. It is always false without `heaterOutput`, and becomes false
   120 s after the last measurement.
+- `learning`: the PID thermostat is still measuring how the room responds. It then switches on 0.15 below and off 0.15
+  above the set temperature, for some hours up to 36 hours of heating.
 - `setRoom`: a missing `name` or `heaterOutput` stays the same, null clears it. A name has 1 to 45 characters. An
   output (0 to 7) can only belong to one room.
 - `history`: `minutes` is limited to 1 to 44640. At most 500 points, averaged. Empty for an unknown room.
@@ -58,4 +60,5 @@ A new sensor automatically gets its own room, without name and without relais.
     measurement, so `h` is 0 or 1; over a longer period it can be 0.4.
   - `s` and `h` are null for measurements from before the server stored them.
   - There are no points while a sensor is silent. The heater is off from 120 s after the last measurement.
-- A changed set temperature works from the next measurement on.
+- A set temperature that changes more than 0.5 works from the next measurement on. The PID thermostat handles a smaller
+  change at its next cycle, 20 to 60 minutes at most.
