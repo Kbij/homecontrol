@@ -1,0 +1,112 @@
+(footprint "Board_33x42_FlexNotch"
+  (version 20240108)
+  (generator "konnect")
+  (layer "F.Cu")
+  (descr "Board outline 33x42 mm with a 15x4 mm notch in the lower edge for the display flex, and the outline of the GDEY0154D67. Origin = upper left board corner. The pad is only a marker on Dwgs.User.")
+  (attr board_only exclude_from_pos_files exclude_from_bom allow_missing_courtyard)
+  (pad "" smd circle (at 16.5 19) (size 0.5 0.5) (layers "Dwgs.User"))
+  (fp_rect
+    (start 0.55 0.5)
+    (end 32.35 37.82)
+    (stroke
+      (width 0.1)
+      (type solid)
+    )
+    (fill no)
+    (layer "F.Fab")
+    (uuid "6a205563-16b7-48e0-b333-4779fb6c1f44")
+  )
+  (fp_rect
+    (start 2.95 2.9)
+    (end 29.95 29.9)
+    (stroke
+      (width 0.1)
+      (type solid)
+    )
+    (fill no)
+    (layer "F.Fab")
+    (uuid "1f39f7ce-1610-4bf5-8c8b-7e208f09d66d")
+  )
+  (fp_line
+    (start 0 0)
+    (end 33 0)
+    (stroke
+      (width 0.05)
+      (type solid)
+    )
+    (layer "Edge.Cuts")
+    (uuid "cdd542e6-8667-484f-b302-072faba4c4c0")
+  )
+  (fp_line
+    (start 33 0)
+    (end 33 42)
+    (stroke
+      (width 0.05)
+      (type solid)
+    )
+    (layer "Edge.Cuts")
+    (uuid "fa8f579b-289f-4ec9-8f0c-06edf91e1432")
+  )
+  (fp_line
+    (start 33 42)
+    (end 24 42)
+    (stroke
+      (width 0.05)
+      (type solid)
+    )
+    (layer "Edge.Cuts")
+    (uuid "9cc9b056-be84-4914-a7d0-2aacbad5219b")
+  )
+  (fp_line
+    (start 24 42)
+    (end 24 38)
+    (stroke
+      (width 0.05)
+      (type solid)
+    )
+    (layer "Edge.Cuts")
+    (uuid "3568e0cb-35cc-4f53-8941-c193629cce26")
+  )
+  (fp_line
+    (start 24 38)
+    (end 9 38)
+    (stroke
+      (width 0.05)
+      (type solid)
+    )
+    (layer "Edge.Cuts")
+    (uuid "7fa430d4-c8a0-4d18-9cde-03fb6fe08699")
+  )
+  (fp_line
+    (start 9 38)
+    (end 9 42)
+    (stroke
+      (width 0.05)
+      (type solid)
+    )
+    (layer "Edge.Cuts")
+    (uuid "541e7672-aea3-4c92-a34a-d9fdd78526fd")
+  )
+  (fp_line
+    (start 9 42)
+    (end 0 42)
+    (stroke
+      (width 0.05)
+      (type solid)
+    )
+    (layer "Edge.Cuts")
+    (uuid "117e0e5f-2874-44ef-b0ff-7ea566542e2e")
+  )
+  (fp_line
+    (start 0 42)
+    (end 0 0)
+    (stroke
+      (width 0.05)
+      (type solid)
+    )
+    (layer "Edge.Cuts")
+    (uuid "ef4a012f-02e8-43c4-84e7-1020bca6bc24")
+  )
+  (fp_text reference "REF**" (at 16.5000 17.5000 0) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))
+  (fp_text value "Board_33x42_FlexNotch" (at 16.5000 20.5000 0) (layer "F.Fab") (effects (font (size 1 1) (thickness 0.15))))
+)
