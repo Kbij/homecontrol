@@ -13,6 +13,7 @@
 #include <mutex>
 #include <list>
 #include <thread>
+#include <atomic>
 namespace DalNs
 {
 class HomeControlDalIf;
@@ -50,11 +51,13 @@ private:
 	std::list<Client*> mClients;
 	bool mMaintenancehreadRunning;
 	std::thread* mMaintenanceThread;
+	std::atomic<bool> mMaintenancePending;
 
 
 	void startMaintenanceThread();
 	void stopMaintenanceThread();
 	void maintenanceThread();
+	void runMaintenance();
 
 
 };

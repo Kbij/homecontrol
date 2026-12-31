@@ -21,6 +21,7 @@ public:
 
 	ServerSocketIf* createServerSocket(Server* server, int port);
 	std::shared_ptr<ClientSocketIf> createClientSocket();
+	void post(std::function<void()> handler);
 private:
 	boost::asio::io_service mIoService;
 };

@@ -34,7 +34,8 @@ Server::Server(SocketFactoryIf* factory, int port, DalNs::HomeControlDalIf* dal)
 	mCommListeners(),
 	mClients(),
 	mMaintenancehreadRunning(),
-	mMaintenanceThread(nullptr)
+	mMaintenanceThread(nullptr),
+	mMaintenancePending(false)
 
 {
 	mServerSocket = factory->createServerSocket(this, port);
@@ -44,12 +45,13 @@ Server::Server(SocketFactoryIf* factory, int port, DalNs::HomeControlDalIf* dal)
 Server::~Server()
 {
 	stopMaintenanceThread();
+	// Stop the TCP thread first: clients may only be deleted when no handler can still run.
+	delete mServerSocket;
 	for(auto client: mClients)
 	{
 		delete client;
 	}
 	mClients.clear();
-	delete mServerSocket;
 }
 
 void Server::registerCommListener(CommListenerIf* listener)
@@ -76,14 +78,23 @@ void Server::sendObject(const std::string name, CommObjectIf* object)
 	{
 		std::string json = object->json();
 		std::vector<uint8_t> jsonFrame(json.begin(),json.end());
-		for(auto client: mClients)
-		{
-			if (client->name() == name)
-			{
-				client->sendFrame(object->objectId(), jsonFrame);
-			}
-		}
+		uint8_t objectId = object->objectId();
 		delete object;
+
+		// Callers can be on any thread, and a client can only be used safely on the TCP thread.
+		// Don't lock mDataMutex in the caller: receiveObject holds it while calling listeners,
+		// and those call back into sendObject.
+		mSocketFactory->post([this, name, objectId, jsonFrame]()
+		{
+			std::lock_guard<std::mutex> lock(mDataMutex);
+			for(auto client: mClients)
+			{
+				if (client->name() == name)
+				{
+					client->sendFrame(objectId, jsonFrame);
+				}
+			}
+		});
 	}
 }
 
@@ -157,106 +168,119 @@ void Server::maintenanceThread()
 	{
 		std::this_thread::sleep_for(std::chrono::milliseconds(MAINTENANCE_INTERVAL_MS));
 
+		// Clients are only touched on the TCP thread, so this thread just triggers the work.
+		// Skip a round when the previous one has not run yet, so that a busy TCP thread doesn't
+		// get a backlog of rounds that would each count as 2 seconds of inactivity.
+		if (!mMaintenancePending.exchange(true))
 		{
-			std::lock_guard<std::mutex> lock(mDataMutex);
-
-			std::vector<Client*> deletedClients;
-			auto clientIt = mClients.begin();
-			while (clientIt !=  mClients.end())
+			mSocketFactory->post([this]()
 			{
-				if ((*clientIt)->isInactive(MAINTENANCE_INTERVAL_MS))
-				{
-					LOG(INFO) << "Deleting client [" << (*clientIt) << "]: " << (*clientIt)->name() << " because it is inactive";
-					// Always queue for deletion, regardless of name: the old
-					// `name() != ""` guard here compared against the wrong
-					// sentinel (the never-authenticated default name is
-					// "Unknown", never ""), so a client that somehow ended up
-					// with an empty name was erased from mClients but never
-					// pushed to deletedClients - meaning it was never deleted,
-					// its destructor (which closes the socket) never ran, and
-					// the TCP connection leaked forever. Every inactive client
-					// must be deleted; whether we *notify* listeners is a
-					// separate decision, handled below.
-					deletedClients.push_back(*clientIt);
-
-					clientIt = mClients.erase(clientIt);
-
-				}
-				else
-				{
-					if (mDal && (*clientIt)->name() != "Unknown")
-					{
-						int interval = mDal->locationInterval((*clientIt)->name());
-						if (interval != (*clientIt)->locationInterval())
-						{
-							LOG(INFO) << "Location interval change for client: " << (*clientIt)->name() << ", interval: " << interval;
-							(*clientIt)->locationInterval(interval);
-
-							//Sendint the new location to the client
-							LocationInterval locationInterval(interval);
-							std::string json = locationInterval.json();
-							std::vector<uint8_t> jsonFrame(json.begin(),json.end());
-							(*clientIt)->sendFrame(locationInterval.objectId(), jsonFrame);
-						}
-
-						// Same poll-and-push pattern as locationInterval above: adminCode is
-						// only ever read here to decide whether to *notify* the client that
-						// admin mode is available - it is not itself a security check. Every
-						// actual privileged request re-checks adminCode live against the
-						// database (see AdminController), so a stale/racy read of this flag
-						// can never grant access, only affect whether the UI offers it.
-						bool isAdmin = !mDal->adminCode((*clientIt)->name()).empty();
-						if (isAdmin != (*clientIt)->isAdmin())
-						{
-							LOG(INFO) << "Admin capability change for client: " << (*clientIt)->name() << ", isAdmin: " << isAdmin;
-							(*clientIt)->isAdmin(isAdmin);
-
-							AdminCapability adminCapability(isAdmin);
-							std::string adminJson = adminCapability.json();
-							std::vector<uint8_t> adminJsonFrame(adminJson.begin(),adminJson.end());
-							(*clientIt)->sendFrame(adminCapability.objectId(), adminJsonFrame);
-						}
-					}
-
-					clientIt++;
-				}
-			}
-
-			//There could be multiple sockets to the client; check if there is a active socket
-			for(auto deletedClient: deletedClients)
-			{
-				bool clientStillConnected = false;
-				for(const auto& client: mClients)
-				{
-					if (deletedClient->name() == client->name() && deletedClient != client)
-					{
-						LOG(INFO) << "Client still has an active connection open: " << client->name() << ", not sending clientDisconnected";
-						clientStillConnected = true;
-					}
-				}
-
-				// Only notify listeners for clients that actually completed the
-				// handshake and got a real name (clientConnected() was only ever
-				// fired for those, in clientAuthenticated()) - a client still
-				// stuck on "Unknown" (handshake timeout) or "" never authenticated,
-				// so it should not generate a clientDisConnected either.
-				bool wasAuthenticated = deletedClient->name() != "Unknown" && !deletedClient->name().empty();
-
-				if (!clientStillConnected && wasAuthenticated)
-				{
-					for(const auto& listener: mCommListeners)
-					{
-						listener->clientDisConnected(deletedClient->name());
-					}
-				}
-
-				VLOG(3) << "Deleting client: " << deletedClient->name() << ", addr: " << deletedClient;
-				delete deletedClient;
-				VLOG(3) << "Client deleted";
-			}
+				mMaintenancePending = false;
+				runMaintenance();
+			});
 		}
 	}
 
 	LOG(INFO) << "Maintenance thread stopped";
+}
+
+void Server::runMaintenance()
+{
+	std::lock_guard<std::mutex> lock(mDataMutex);
+
+	std::vector<Client*> deletedClients;
+	auto clientIt = mClients.begin();
+	while (clientIt !=  mClients.end())
+	{
+		if ((*clientIt)->isInactive(MAINTENANCE_INTERVAL_MS))
+		{
+			LOG(INFO) << "Deleting client [" << (*clientIt) << "]: " << (*clientIt)->name() << " because it is inactive";
+			// Always queue for deletion, regardless of name: the old
+			// `name() != ""` guard here compared against the wrong
+			// sentinel (the never-authenticated default name is
+			// "Unknown", never ""), so a client that somehow ended up
+			// with an empty name was erased from mClients but never
+			// pushed to deletedClients - meaning it was never deleted,
+			// its destructor (which closes the socket) never ran, and
+			// the TCP connection leaked forever. Every inactive client
+			// must be deleted; whether we *notify* listeners is a
+			// separate decision, handled below.
+			deletedClients.push_back(*clientIt);
+
+			clientIt = mClients.erase(clientIt);
+
+		}
+		else
+		{
+			if (mDal && (*clientIt)->name() != "Unknown")
+			{
+				int interval = mDal->locationInterval((*clientIt)->name());
+				if (interval != (*clientIt)->locationInterval())
+				{
+					LOG(INFO) << "Location interval change for client: " << (*clientIt)->name() << ", interval: " << interval;
+					(*clientIt)->locationInterval(interval);
+
+					//Sendint the new location to the client
+					LocationInterval locationInterval(interval);
+					std::string json = locationInterval.json();
+					std::vector<uint8_t> jsonFrame(json.begin(),json.end());
+					(*clientIt)->sendFrame(locationInterval.objectId(), jsonFrame);
+				}
+
+				// Same poll-and-push pattern as locationInterval above: adminCode is
+				// only ever read here to decide whether to *notify* the client that
+				// admin mode is available - it is not itself a security check. Every
+				// actual privileged request re-checks adminCode live against the
+				// database (see AdminController), so a stale/racy read of this flag
+				// can never grant access, only affect whether the UI offers it.
+				bool isAdmin = !mDal->adminCode((*clientIt)->name()).empty();
+				if (isAdmin != (*clientIt)->isAdmin())
+				{
+					LOG(INFO) << "Admin capability change for client: " << (*clientIt)->name() << ", isAdmin: " << isAdmin;
+					(*clientIt)->isAdmin(isAdmin);
+
+					AdminCapability adminCapability(isAdmin);
+					std::string adminJson = adminCapability.json();
+					std::vector<uint8_t> adminJsonFrame(adminJson.begin(),adminJson.end());
+					(*clientIt)->sendFrame(adminCapability.objectId(), adminJsonFrame);
+				}
+			}
+
+			clientIt++;
+		}
+	}
+
+	//There could be multiple sockets to the client; check if there is a active socket
+	for(auto deletedClient: deletedClients)
+	{
+		bool clientStillConnected = false;
+		for(const auto& client: mClients)
+		{
+			if (deletedClient->name() == client->name() && deletedClient != client)
+			{
+				LOG(INFO) << "Client still has an active connection open: " << client->name() << ", not sending clientDisconnected";
+				clientStillConnected = true;
+			}
+		}
+
+		// Only notify listeners for clients that actually completed the
+		// handshake and got a real name (clientConnected() was only ever
+		// fired for those, in clientAuthenticated()) - a client still
+		// stuck on "Unknown" (handshake timeout) or "" never authenticated,
+		// so it should not generate a clientDisConnected either.
+		bool wasAuthenticated = deletedClient->name() != "Unknown" && !deletedClient->name().empty();
+
+		if (!clientStillConnected && wasAuthenticated)
+		{
+			for(const auto& listener: mCommListeners)
+			{
+				listener->clientDisConnected(deletedClient->name());
+			}
+		}
+
+		VLOG(3) << "Deleting client: " << deletedClient->name() << ", addr: " << deletedClient;
+		delete deletedClient;
+		VLOG(3) << "Client deleted";
+	}
 }
 } /* namespace CommNs */

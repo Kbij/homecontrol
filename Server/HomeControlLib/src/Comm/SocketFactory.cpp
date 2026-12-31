@@ -31,4 +31,9 @@ std::shared_ptr<ClientSocketIf> SocketFactory::createClientSocket()
 	return std::make_shared<ClientSocket>(mIoService);
 }
 
+void SocketFactory::post(std::function<void()> handler)
+{
+	boost::asio::post(mIoService, handler);
+}
+
 } /* namespace CommNs */
