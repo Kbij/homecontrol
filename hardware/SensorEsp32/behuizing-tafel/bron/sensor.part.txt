@@ -1,0 +1,10 @@
+partdown 3
+part "DS18B20" {
+  bought
+  designation "DS18B20 TO-92"
+  color "#26282b"
+  mass 0.3 g
+  sketch a_plan on xz(-7.4 mm) { a = circle(d: 4.6 mm, center: [15.4 mm, -7 mm]) }
+  body = extrude(a_plan, 4.6 mm, down: true)
+  frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

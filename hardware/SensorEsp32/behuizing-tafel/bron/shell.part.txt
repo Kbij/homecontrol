@@ -1,0 +1,131 @@
+partdown 3
+// Axes: x right, y up along the front, z = 0 on the front face, -z deeper into the case. x = 0 is the middle of the screen.
+part "Voorschaal" {
+  material "PETG"
+  color "#ece8df"
+  made by print(walls: 3, infill: 20)
+  or made by print(process: "SLS"), material "PA12"
+
+  param tilt = 20 deg in 10..30 deg "Helling van het scherm"
+  param foot = 40 mm in 32..50 mm "Diepte van de poten"
+  param window = 28 mm in 27..30 mm "Venster"
+  // rough: USB plug size differs by cable, 12 x 7.5 fits most
+  param usb_w = 12 mm in 10..14 mm "USB-opening, breedte"
+  param usb_h = 7.5 mm in 6..9 mm "USB-opening, hoogte"
+  // rough: depth of the USB axis, from the XIAO C3 model
+  param usb_z = 8.55 mm in 7..10 mm "USB-as achter de voorkant"
+  param slot_h = 1.6 mm in 1..2 mm "Hoogte van de sensorgleuven"
+
+  let rise = tan(tilt)
+  let front_t = 2 mm
+  let rim = 13.5 mm
+  // why: the board goes in 1.5 to the right, then slides left so the USB socket enters the wall
+  let in_left = -16.85 mm
+  let in_right = 18.05 mm
+  let in_top = 57.4 mm
+  let floor_t = 2.5 mm
+
+  sketch outline_plan on xy { outline = rect(40.1 mm, 60 mm, center: [0, 30 mm], corner: 4 mm) }
+  body = extrude(outline_plan, foot, down: true)
+  front_edge = chamfer(edges(body.top, body.sides), 1 mm)
+
+  // The side view: the underside is level on the desk when the screen leans back
+  sketch side_plan on yz {
+    side = polygon([[-1 mm * rise, 1 mm], [61 mm, 1 mm], [61 mm, -16 mm], [foot * rise + 5 mm, -foot], [foot * rise, -foot]], corner: [0, 0, 3 mm, 2 mm, 0])
+  }
+  side_cut = cut(side_plan, outside: true)
+
+  // Room for the board; behind the rim only the two side legs go on
+  sketch room_plan on yz(in_right) {
+    room = polygon([[floor_t + front_t * rise, -front_t], [in_top, -front_t], [in_top, -rim], [75 mm, -rim], [75 mm, -60 mm], [-9 mm, -60 mm], [-9 mm, -rim], [floor_t + rim * rise, -rim]])
+  }
+  room = cut(room_plan, depth: in_right - in_left)
+
+  // Screen opening, over the 27 x 27 active area
+  sketch window_plan on xy { opening = rect(window, window, center: [0, 40.6 mm], corner: 1 mm) }
+  screen_window = cut(window_plan, depth: 4 mm)
+  window_bevel = chamfer(edges(body.top, screen_window.walls), 1.4 mm)
+
+  // USB-C, on the left
+  sketch usb_plan on yz(in_left + 1 mm) { opening = rect(usb_w, usb_h, center: [46.45 mm, -usb_z], corner: 2 mm) }
+  usb_opening = cut(usb_plan, depth: 8 mm)
+
+  // The board's lower left ear rests here
+  sketch ear_left_plan on xy(-1.5 mm) { a = rect(3.4 mm, 4.9 mm, center: [-15.2 mm, 16.05 mm]) }
+  ear_left = extrude(ear_left_plan, 2.65 mm, down: true)
+  sketch stop_left_plan on xy(-1.5 mm) { a = rect(3.4 mm, 1.2 mm, center: [-15.2 mm, 14.2 mm]) }
+  stop_left = extrude(stop_left_plan, 4.1 mm, down: true)
+  // Its lower right ear, clear of the sensor pads
+  sketch ear_right_plan on xy(-1.5 mm) { a = rect(2.6 mm, 4.4 mm, center: [17 mm, 16.2 mm]) }
+  ear_right = extrude(ear_right_plan, 2.65 mm, down: true)
+
+  // Sensor pocket, walled off from the warm electronics
+  sketch pocket_plan on xy(-1.5 mm) {
+    side = rect(1.2 mm, 12.6 mm, center: [12 mm, 8.3 mm])
+    lid = rect(7 mm, 1.2 mm, center: [14.9 mm, 14 mm])
+  }
+  pocket_walls = extrude(pocket_plan, 11.7 mm, down: true)
+  // Trims those walls level with the underside
+  sketch under_plan on yz { under = polygon([[0, 0], [foot * rise, -foot], [-20 mm, -foot], [-20 mm, 0]]) }
+  under_trim = cut(under_plan)
+  // The three sensor wires pass here, from behind
+  sketch wire_plan on xy(-7 mm) { a = rect(3.2 mm, 3 mm, center: [14.4 mm, 14 mm]) }
+  wire_slot = cut(wire_plan, depth: 8 mm)
+
+  // Air slots round the corner
+  sketch air_plan on xy(1 mm) {
+    upper = rect(20 mm, slot_h, center: [23.6 mm, 11.6 mm])
+    middle = rect(20 mm, slot_h, center: [23.6 mm, 8.7 mm])
+  }
+  air_slots = cut(air_plan, depth: 12 mm)
+  sketch air_low_plan on xy(1 mm) { lower = rect(20 mm, slot_h, center: [23.6 mm, 5.8 mm]) }
+  air_low = cut(air_low_plan, depth: 7 mm)
+
+  // Touch screws, minus and plus
+  touch_holes = hole(body.top, at: [[-7.6 mm, 9.5 mm], [7.6 mm, 9.5 mm]], d: 3.3 mm)
+  sketch sign_plan on xy {
+    minus = rect(4 mm, 0.9 mm, center: [-7.6 mm, 16.5 mm])
+    plus = rect(4 mm, 0.9 mm, center: [7.6 mm, 16.5 mm]) + rect(0.9 mm, 4 mm, center: [7.6 mm, 16.5 mm])
+  }
+  signs = cut(sign_plan, depth: 0.6 mm)
+
+  // Boss for the M3 heat-set insert that holds the back
+  sketch boss_plan on xy(-1.5 mm) { boss = circle(d: 7.4 mm, center: [0, 10.6 mm]) }
+  boss = extrude(boss_plan, 12 mm, down: true)
+  insert_hole = hole(boss.end, at: [0, -10.6 mm], d: 4.2 mm, depth: 7 mm)
+
+  // The back hooks in here; the slots also let warm air out
+  sketch hook_plan on xy(-9.2 mm) { hooks = rect(8.8 mm, 5 mm, center: [-9 mm, 59.5 mm]) + rect(8.8 mm, 5 mm, center: [9 mm, 59.5 mm]) }
+  hook_slots = cut(hook_plan, depth: 2.6 mm)
+
+  // why: the case is light and slid when a button was pressed, so the legs widen for rubber feet
+  sketch heel_plan on yz(in_right) {
+    heel = polygon([[(foot - 14 mm) * rise, -foot + 14 mm], [(foot - 14 mm) * rise + 3 mm, -foot + 14 mm], [foot * rise + 3 mm, -foot], [foot * rise, -foot]])
+  }
+  heel_right = extrude(heel_plan, 9 mm, down: true, from: -1 mm)
+  heel_left = extrude(heel_plan, 9 mm, down: true, from: in_right - in_left - 8 mm)
+  // Slopes them, so they print without supports
+  sketch heel_slope_plan on xz {
+    right = polygon([[in_right, -foot + 14.2 mm], [in_right, -foot + 14 mm], [in_right - 8.2 mm, -foot + 5.8 mm], [in_right - 8.2 mm, -foot + 14.2 mm]])
+    left = polygon([[in_left, -foot + 14.2 mm], [in_left, -foot + 14 mm], [in_left + 8.2 mm, -foot + 5.8 mm], [in_left + 8.2 mm, -foot + 14.2 mm]])
+  }
+  heel_slope = cut(heel_slope_plan, depth: 25 mm)
+
+  // why: the ballast tray clicks into these two hollows; the right leg keeps 1.1 mm
+  frame tray_level = place(origin: [0, 9 mm * cos(tilt), 9 mm * sin(tilt)], z: [0, cos(tilt), sin(tilt)], x: [1, 0, 0])
+  sketch click_plan on tray_level {
+    left = polygon([[in_left + 0.5 mm, 37.3 mm], [in_left, 37.3 mm], [in_left - 0.9 mm, 38.2 mm], [in_left - 0.9 mm, 39.4 mm], [in_left, 40.3 mm], [in_left + 0.5 mm, 40.3 mm]])
+    right = polygon([[in_right - 0.5 mm, 37.3 mm], [in_right, 37.3 mm], [in_right + 0.9 mm, 38.2 mm], [in_right + 0.9 mm, 39.4 mm], [in_right, 40.3 mm], [in_right - 0.5 mm, 40.3 mm]])
+  }
+  click_hollows = cut(click_plan, depth: 6.15 mm)
+
+  frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame touch_seats = axis(touch_holes, at: body.top)
+  frame desk = place(origin: [0, 0, 0], z: [0, cos(tilt), sin(tilt)], x: [1, 0, 0])
+  let down_way = [0, -cos(tilt), -sin(tilt)]
+  frame foot_a = place(origin: [-13 mm, 7.5 mm * rise, -7.5 mm], z: down_way, x: [1, 0, 0])
+  frame foot_b = place(origin: [13 mm, 7.5 mm * rise, -7.5 mm], z: down_way, x: [1, 0, 0])
+  frame foot_c = place(origin: [-15.5 mm, (foot - 4.1 mm) * rise, -foot + 4.1 mm], z: down_way, x: [1, 0, 0])
+  frame foot_d = place(origin: [15.5 mm, (foot - 4.1 mm) * rise, -foot + 4.1 mm], z: down_way, x: [1, 0, 0])
+  frame print_bed = place(body.top, at: [0, 30 mm])
+}

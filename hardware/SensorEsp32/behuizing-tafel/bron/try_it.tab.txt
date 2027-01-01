@@ -1,0 +1,23 @@
+{"title": "Try it", "show": "world", "format": "4.163", "physics": 8, "result": "illustrated",
+ "place": "desk",
+ "design": {},
+ "props": {
+  "room_temp": {"on": "screen", "at": [0, "46 mm", "-2 mm"], "shapes": [{"box": ["25 mm", "11 mm", "0.1 mm"], "color": "#dfe3df", "text": "21,4 °C", "ink": "#16181a", "ghost": true, "finish": "matte"}]},
+  "set_low": {"on": "screen", "at": [0, "35 mm", "-2 mm"], "opacity": 1, "shapes": [{"box": ["25 mm", "6 mm", "0.1 mm"], "color": "#dfe3df", "text": "Ingesteld 20,0", "ink": "#16181a", "ghost": true, "finish": "matte"}]},
+  "set_high": {"on": "screen", "at": [0, "35 mm", "-1.9 mm"], "opacity": 0, "shapes": [{"box": ["25 mm", "6 mm", "0.1 mm"], "color": "#dfe3df", "text": "Ingesteld 20,5", "ink": "#16181a", "ghost": true, "finish": "matte"}]},
+  "usb_cable": {"on": "shell", "at": [0, "46.45 mm", "-8.55 mm"], "shapes": [
+    {"box": ["22 mm", "11 mm", "6.5 mm"], "round": "2 mm", "at": ["-29.5 mm", 0, 0], "color": "#33363a", "material": "rubber", "ghost": true},
+    {"tube": [["-40 mm", 0, 0], ["-52 mm", "-2 mm", "-2 mm"], ["-66 mm", "-22 mm", "-10 mm"], ["-76 mm", "-36 mm", "-27 mm"], ["-90 mm", "-22 mm", "-62 mm"], ["-110 mm", "-4 mm", "-112 mm"]], "d": "3.5 mm", "color": "#33363a", "material": "rubber", "ghost": true}]},
+  "mug": {"model": "mug", "mass": "350 g", "at": ["125 mm", "95 mm", 0]}
+ },
+ "camera": {"from": ["-22 deg", "14 deg"], "at": [0, "15 mm", "30 mm"], "span": "190 mm"},
+ "scenes": [
+  {"title": "Warmer zetten", "duration": "5 s", "expect": ["design stays upright", "travel of design under 3 mm"], "inputs": ["15 deg <= shell.tilt <= 25 deg"],
+   "steps": [
+    {"t": "0.6 s", "for": "0.4 s", "push": ["touch[1]", 0, 0, "1.6 mm"], "force": [0, "0.2 N", "-0.07 N"], "hand": false, "button": "Druk op +"},
+    {"t": "1.1 s", "for": "0.5 s", "change": "set_high", "opacity": 1},
+    {"t": "1.1 s", "for": "0.5 s", "change": "set_low", "opacity": 0},
+    {"t": "3 s", "for": "0.4 s", "push": ["touch[0]", 0, 0, "1.6 mm"], "force": [0, "0.2 N", "-0.07 N"], "hand": false, "button": "Druk op −"},
+    {"t": "3.5 s", "for": "0.5 s", "change": "set_high", "opacity": 0},
+    {"t": "3.5 s", "for": "0.5 s", "change": "set_low", "opacity": 1}
+   ]}]}

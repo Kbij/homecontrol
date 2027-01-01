@@ -1,0 +1,15 @@
+partdown 3
+part "M3-schroef met moer (toets)" {
+  bought
+  designation "M3 x 10 bolkop + moer"
+  material "304 stainless"
+  color "#c7cacd"
+  sketch head_plan on xy { a = circle(d: 5.7 mm) }
+  head = extrude(head_plan, 1.65 mm)
+  soft = fillet(edges(head.end, head.sides), 1.2 mm)
+  sketch rod_plan on xy { a = circle(d: 3 mm) }
+  rod = extrude(rod_plan, 10 mm, down: true)
+  sketch nut_plan on xy(-2 mm) { a = ngon(6, across: 5.5 mm) }
+  nut = extrude(nut_plan, 2.4 mm, down: true)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

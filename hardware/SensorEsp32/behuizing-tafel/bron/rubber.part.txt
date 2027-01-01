@@ -1,0 +1,10 @@
+partdown 3
+part "Rubber voetje" {
+  bought
+  designation "Zelfklevend rubber voetje 8 x 2 mm"
+  material "Silicone rubber" (density: 1150 kg/m3)
+  color "#3a3d40"
+  sketch a_plan on xy { a = circle(d: 8 mm) }
+  pad = extrude(a_plan, 2 mm, down: true)
+  frame seat = place(pad.start, at: [0, 0])
+}

@@ -1,0 +1,11 @@
+partdown 3
+part "Stalen blokje" {
+  bought
+  designation "Blank staal 30 x 20 x 10 mm"
+  material "1018 steel"
+  color "#a9adb2"
+  // rough: sits on double-sided foam tape of 1 mm, pressed to about 0.75
+  sketch a_plan on xy(5.35 mm) { a = rect(30 mm, 20 mm, center: [0.6 mm, 33.25 mm]) }
+  block = extrude(a_plan, 10 mm)
+  frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

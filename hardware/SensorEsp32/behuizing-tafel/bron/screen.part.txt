@@ -1,0 +1,11 @@
+partdown 3
+part "E-paper GDEY0154D67" {
+  bought
+  designation "GDEY0154D67"
+  color "#dfe3df"
+  mass 3 g
+  // rough: 1.05 thick by datasheet, on about 1 mm foam tape
+  sketch glass_plan on xy(-2.1 mm) { a = rect(31.8 mm, 37.32 mm, center: [0, 37.84 mm]) }
+  glass = extrude(glass_plan, 1.05 mm, down: true)
+  frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

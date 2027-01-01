@@ -1,0 +1,53 @@
+partdown 3
+// Same axes as the front shell
+part "Achterplaat" {
+  material "PETG"
+  color "#4f6b75"
+  made by print(walls: 3, infill: 25)
+  or made by print(process: "SLS"), material "PA12"
+
+  param thick = 2 mm in 1.6..3 mm "Dikte"
+  // rough: shield height of the XIAO C6 not measured; about 1 mm of foam takes up the rest
+  param shield_pad = 10 mm in 8..12 mm "Kussen XIAO, achter de voorkant"
+  // rough: leaves about 0.5 for foam behind the board
+  param board_pad = 6.35 mm in 5.9..8 mm "Steunen print, achter de voorkant"
+  let rim = 13.5 mm
+
+  sketch plate_plan on xy(-rim) { outline = rect(34.5 mm, 53.4 mm, center: [0.6 mm, 32.9 mm], corner: 2.5 mm) }
+  plate = extrude(plate_plan, thick, down: true)
+
+  // Presses on the metal shield of the XIAO, beside its buttons
+  sketch shield_plan on xy(-rim - 0.5 mm) { pad = rect(7 mm, 9 mm, center: [-4.5 mm, 46.5 mm], corner: 1 mm) }
+  shield_block = extrude(shield_plan, rim + 0.5 mm - shield_pad)
+
+  // Press on two empty spots on the board
+  sketch post_plan on xy(-rim - 0.5 mm) {
+    right = rect(4.5 mm, 5 mm, center: [15.6 mm, 38 mm])
+    left = rect(2.8 mm, 3.1 mm, center: [-15 mm, 16.75 mm])
+  }
+  posts = extrude(post_plan, rim + 0.5 mm - board_pad)
+
+  // why: fills the gap right of the board, so a USB plug can't push it aside
+  sketch stop_plan on xy(-rim - 0.5 mm) { stop = rect(1.15 mm, 15 mm, center: [17.275 mm, 42.5 mm]) }
+  side_stop = extrude(stop_plan, rim + 0.5 mm - 4.6 mm)
+
+  // Hooks into the top of the shell, sloped so they print without supports
+  sketch hook_plan on yz {
+    hook = polygon([[55.6 mm, -rim - 0.5 mm], [57.2 mm, -rim - 0.5 mm], [57.2 mm, -11.7 mm], [58.3 mm, -10.6 mm], [58.3 mm, -10.2 mm], [57.6 mm, -9.5 mm], [55.6 mm, -9.5 mm]])
+  }
+  hook_right = extrude(hook_plan, 8 mm, from: 5 mm)
+  hook_left = extrude(hook_plan, 8 mm, from: -13 mm)
+
+  // Air for the electronics: in low, out high
+  sketch air_plan on xy(-rim + 1 mm) {
+    high = repeat(slot(from: [3 mm, 43 mm], to: [3 mm, 51 mm], width: 1.8 mm), at: row(from: [0, 0], to: [10.5 mm, 0], count: 4))
+    low = repeat(slot(from: [-10.5 mm, 21 mm], to: [-10.5 mm, 29 mm], width: 1.8 mm), at: row(from: [0, 0], to: [21 mm, 0], count: 7))
+  }
+  air = cut(air_plan, depth: 8 mm)
+
+  screw_hole = hole(plate.bottom, at: [0, -10.6 mm], d: 3.4 mm)
+
+  frame o = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame screw_seat = axis(screw_hole, at: plate.bottom)
+  frame print_bed = place(plate.bottom, at: [0, -33 mm])
+}

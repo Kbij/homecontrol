@@ -1,0 +1,28 @@
+partdown 3
+assembly "Tafelbehuizing SensorEsp32" {
+  use shell = part("shell.part")
+  use back = part("back.part")
+  use board = part("board.part")
+  use screen = part("screen.part")
+  use sensor = part("sensor.part")
+  use touch = part("touch.part", copies: 2)
+  use backscrew = part("backscrew.part")
+  use tray = part("tray.part")
+  use steel = part("steel.part")
+  use rubber = part("rubber.part", copies: 4)
+  joint stand = fixed(world, shell.desk, same_way: true)
+  joint back_on = fixed(shell.o, back.o, same_way: true)
+  joint board_in = fixed(shell.o, board.o, same_way: true)
+  joint screen_in = fixed(board.o, screen.o, same_way: true)
+  joint sensor_in = fixed(shell.o, sensor.o, same_way: true)
+  joint touch_in = fixed(shell.touch_seats, touch.seat, same_way: true)
+  joint screw_in = fixed(back.screw_seat, backscrew.seat, same_way: true)
+  joint tray_in = fixed(shell.desk, tray.o, same_way: true)
+  joint steel_in = fixed(tray.o, steel.o, same_way: true)
+  joint foot_a = fixed(shell.foot_a, rubber[0].seat)
+  joint foot_b = fixed(shell.foot_b, rubber[1].seat)
+  joint foot_c = fixed(shell.foot_c, rubber[2].seat)
+  joint foot_d = fixed(shell.foot_d, rubber[3].seat)
+  check no_collisions()
+  check clearance(back, board) >= 0.1 mm
+}
